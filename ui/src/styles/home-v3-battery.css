@@ -1,11 +1,20 @@
 /* Home v3 Bateria card (#899). Tokens only. */
-.hv3-batt { background: var(--bg-card); border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: var(--space-3); }
+.hv3-batt { background: var(--bg-card); border-radius: var(--radius-lg); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .hv3-batt .hs-eyebrow { margin-bottom: 0; }
 .hv3-batt-state { margin-left: var(--space-3); font-size: var(--font-md); font-weight: 600; color: var(--text-dim); }
-.hv3-batt-state--charge { color: var(--batt); }
+.hv3-batt-state--charge { color: var(--batt-text); }
 .hv3-batt-state--discharge { color: var(--text); }
 .hv3-batt-bar { position: relative; height: 10px; border-radius: var(--radius-sm); background: var(--bg-card-3); }
-.hv3-batt-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-sm); background: var(--batt); }
+/* the fill slides inside a clipped track (transform, not width) */
+.hv3-batt-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.hv3-batt-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--batt); transition: transform var(--dur-slow) var(--ease-entrance); }
+.hv3-batt-fill.is-charging::after {
+  content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(90deg, transparent 0 6px, color-mix(in srgb, #fff 35%, transparent) 9px, transparent 12px);
+  background-size: 18px 100%;
+  animation: hv3-sheen var(--dur-loop) linear infinite;
+}
+@keyframes hv3-sheen { to { background-position: 18px 0; } }
 .hv3-batt-reserve { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: 0.6; }
 .hv3-batt-scale { display: flex; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-2); font-size: var(--font-2xs); color: var(--text-mute); }
 .hv3-batt-rows { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4); font-size: var(--font-sm); }

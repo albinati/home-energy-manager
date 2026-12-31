@@ -124,7 +124,7 @@ export function baseOption(): Record<string, unknown> {
   const reduced = prefersReducedMotion();
   return {
     backgroundColor: "transparent",
-    textStyle: { color: t.text, fontFamily: "system-ui, sans-serif" },
+    textStyle: { color: t.text, fontFamily: cssVar("--font-sans", "sans-serif") },
     // Whole-chart morph timing aligned to the design language (--dur-enter
     // 420ms cubicOut). Disabled under reduced motion.
     animation: !reduced,

@@ -85,7 +85,7 @@
 }
 .pnav-gran:hover { color: var(--text); }
 .pnav-gran.is-active {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--text-on-accent);
 }
 

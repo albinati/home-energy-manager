@@ -430,27 +430,37 @@ export interface TileText {
   value: string | null; unit: string; meaning: string; next: string; tone: "ok" | "warn" | "bad" | "dim";
 }
 
+/** The comfort band in force now: same three-level floor the planner uses
+ *  (night / peak coast / setpoint) and the plan's ceiling. */
+export function comfortBand(
+  now: CockpitNow, h: PlanFrontsHeating, tariff: PlanFrontsTariff | null | undefined,
+): { floor: number | null | undefined; ceil: number | null | undefined } {
+  const night = inNightWindow(localMinutes(now.now_utc, now.planner_tz), h.night_start_hour ?? 22, h.night_end_hour ?? 7);
+  const cur = currentWindow(tariff, Date.parse(now.now_utc));
+  // The LP only applies the peak coast floor on banded tariffs.
+  const inPeak = tariff?.structure === "banded" && !!cur && tierOf(cur) === "peak";
+  const setp = h.setpoint_c;
+  const floor = night ? h.night_floor_c : inPeak && setp != null ? setp - (h.peak_coast_delta_c ?? 0) : setp;
+  return { floor, ceil: h.ceiling_c };
+}
+
+/** How far outside the band a reading may sit and still read "confortável". */
+export const COMFORT_TOL_C = 0.3;
+
 export function casaTile(now: CockpitNow, fronts: PlanFrontsResponse | null): TileText {
   const h = fronts?.heating && !fronts.heating.error ? fronts.heating : null;
   const tariff = fronts?.tariff && !fronts.tariff.error ? fronts.tariff : null;
   const t = now.state.indoor_c ?? h?.indoor_now_c ?? null;
-  const tz = now.planner_tz;
   const nowMs = Date.parse(now.now_utc);
   const off = holidayFlags(now).climate;
   let meaning = "Sem leitura dos sensores";
   let tone: TileText["tone"] = "dim";
   if (t != null && h) {
-    const night = inNightWindow(localMinutes(now.now_utc, tz), h.night_start_hour ?? 22, h.night_end_hour ?? 7);
-    const cur = currentWindow(tariff, nowMs);
-    // The LP only applies the peak coast floor on banded tariffs.
-    const inPeak = tariff?.structure === "banded" && !!cur && tierOf(cur) === "peak";
     const setp = h.setpoint_c;
-    // Same three-level floor the planner uses: night / peak coast / setpoint.
-    const floor = night ? h.night_floor_c : inPeak && setp != null ? setp - (h.peak_coast_delta_c ?? 0) : setp;
-    const ceil = h.ceiling_c;
+    const { floor, ceil } = comfortBand(now, h, tariff);
     if (off) { meaning = "Aquecimento desligado (modo férias)"; tone = "dim"; }
-    else if (floor != null && t < floor - 0.3) { meaning = `Frio · abaixo de ${num(floor)}`; tone = "warn"; }
-    else if (ceil != null && t > ceil + 0.3) { meaning = `Quente · acima de ${num(ceil)}`; tone = "warn"; }
+    else if (floor != null && t < floor - COMFORT_TOL_C) { meaning = `Frio · abaixo de ${num(floor)}`; tone = "warn"; }
+    else if (ceil != null && t > ceil + COMFORT_TOL_C) { meaning = `Quente · acima de ${num(ceil)}`; tone = "warn"; }
     else {
       tone = "ok";
       meaning = `Confortável · meta ${setp != null ? num(setp) : "—"}${h.night_floor_c != null ? `, mínimo ${num(h.night_floor_c)} à noite` : ""}`;
@@ -593,8 +603,14 @@ export function batteryRunway(
 }
 
 const FOX_STALE_S = 300;
-/** " (há N min)" when the Fox reading is older than 5 min, else "". */
-export function agoraStale(now: CockpitNow): string {
+/** " (há N min)" when the Fox reading is older than 5 min, else "".
+ *  `pausedMs` (non-null = the live poll is dead) is the time since the last good
+ *  response: the age inside that response is frozen, so it is added on. */
+export function agoraStale(now: CockpitNow, pausedMs?: number | null): string {
+  if (pausedMs != null) {
+    const min = Math.max(1, Math.floor(((now.freshness?.fox?.age_s ?? 0) + pausedMs / 1000) / 60));
+    return min >= 60 ? ` (há ${Math.floor(min / 60)} h)` : ` (há ${min} min)`;
+  }
   const age = now.freshness?.fox?.age_s;
   const stale = now.freshness?.fox?.stale === true;
   if (age == null || !(age > FOX_STALE_S)) return stale && age != null ? ` (há ${Math.max(1, Math.floor(age / 60))} min)` : "";

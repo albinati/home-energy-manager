@@ -1,9 +1,6 @@
-// Motion preference. The signature power-flow / hero / chart animations are the
-// point of this UI, but they were gated purely on the OS `prefers-reduced-
-// motion` — so a desktop with "Reduce Motion" on (often enabled unknowingly,
-// or via battery savers) froze the whole experience. This adds an explicit
-// override stored in localStorage, defaulting to ON for this personal
-// dashboard. "auto" follows the OS; "off" forces reduced.
+// Motion preference. Default "auto": follow the OS `prefers-reduced-motion`.
+// An explicit choice stored in localStorage wins: "on" keeps motion even with
+// the OS setting on, "off" forces reduced.
 export type MotionPref = "on" | "auto" | "off";
 
 const KEY = "hem.motion";
@@ -13,7 +10,7 @@ export function motionPref(): MotionPref {
     const v = localStorage.getItem(KEY);
     if (v === "on" || v === "auto" || v === "off") return v;
   } catch { /* ignore */ }
-  return "on"; // default: motion on (overrides OS reduce-motion)
+  return "auto";
 }
 
 export function setMotionPref(p: MotionPref): void {
@@ -40,4 +37,11 @@ export function reducedMotion(): boolean {
 export function applyMotionClass(): void {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("hem-reduce-motion", reducedMotion());
+}
+
+/** Apply the class now and again whenever the OS setting changes. */
+export function watchMotionPreference(): void {
+  applyMotionClass();
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener?.("change", applyMotionClass);
 }

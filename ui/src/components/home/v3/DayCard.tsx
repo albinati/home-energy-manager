@@ -13,6 +13,7 @@ import {
   daySummary, fullAt, fmt, bandDetail, bandRange, cachedPast, isPastUtcDate,
   type Frame, type PeakInfo, type Pt, type PvTodayResp, type ExecTodayResp,
 } from "./dayChart";
+import { useThumb } from "../../motion/useThumb";
 import "../../../styles/home-v3-day.css";
 
 // Dev-only fixture switch (`?mock=1`); eliminated from the production bundle.
@@ -192,6 +193,10 @@ export function DayCard({ now, fronts, holiday, boost }: {
   }
   const nowF = frac(axis, nowMs);
 
+  // Curves draw in once, the first time there is something to draw.
+  const [drawn, setDrawn] = useState(false);
+  const dayThumb = useThumb<HTMLDivElement>();
+
   const chip = (k: "pv" | "soc" | "load", label: string, dot: string) => (
     <button type="button" class="dc-chip" aria-pressed={show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })}>
       <span class={`dc-dot dc-dot--${dot}`} aria-hidden="true" />{label}
@@ -206,9 +211,9 @@ export function DayCard({ now, fronts, holiday, boost }: {
     <section class="hs-card dc-day" aria-label="O dia">
       <div class="dc-head">
         <h2 class="hs-eyebrow">O dia · sol, bateria e plano</h2>
-        <div class="dc-seg" role="group" aria-label="Dia">
-          <button type="button" aria-pressed={isToday} onClick={() => setDay("hoje")}>Hoje</button>
-          <button type="button" aria-pressed={!isToday} onClick={() => setDay("amanha")}>Amanhã</button>
+        <div class="dc-seg thumbed" ref={dayThumb} role="group" aria-label="Dia">
+          <button type="button" aria-pressed={isToday} data-active={isToday ? true : undefined} onClick={() => setDay("hoje")}>Hoje</button>
+          <button type="button" aria-pressed={!isToday} data-active={!isToday ? true : undefined} onClick={() => setDay("amanha")}>Amanhã</button>
         </div>
       </div>
 
@@ -235,9 +240,9 @@ export function DayCard({ now, fronts, holiday, boost }: {
               <span class="hs-lane-label">Tarifa</span>
               <div class="hs-track" ref={trackRef}>
                 {segs.map((s, i) => (
-                  <span key={i} class={`hs-seg hs-seg--${s.tier}`} style={pos(s.start, s.end)}
+                  <span key={i} class={`hs-seg hs-seg--${s.tier}${isToday && nowF >= s.start && nowF < s.end ? " is-now" : ""}`} style={pos(s.start, s.end)}
                         title={`${FAIXA_WORD[s.tier]} ${s.startLocal}–${s.endLocal}${s.label ? ` · ${s.label}` : ""}`}>
-                    {fits(s.start, s.end) ? s.label : ""}
+                    {fits(s.start, s.end) ? <span class="hs-seg-t">{s.label}</span> : ""}
                   </span>
                 ))}
               </div>
@@ -246,7 +251,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
 
           <div class="dc-chart-row">
             <div class="dc-axis" aria-hidden="true"><span>{axisTop}</span><span>{axisMid}</span><span>{useKw || show.soc ? "0" : ""}</span></div>
-            <svg class="dc-svg" viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
+            <svg class={`dc-svg${hasAny && !drawn ? " dc-draw" : ""}`} onAnimationEnd={() => setDrawn(true)} viewBox={`0 0 ${FRAME_W} ${FRAME_H}`} preserveAspectRatio="none" role="img" aria-label={ariaLabel}>
               {[frame.pad, FRAME_H / 2, FRAME_H - frame.pad].map((y) => (
                 <line key={y} x1="0" x2={FRAME_W} y1={y} y2={y} class="dc-grid" vector-effect="non-scaling-stroke" />
               ))}
@@ -265,7 +270,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
               <span class="hs-lane-label">Aquecer</span>
               <div class="hs-track">
                 {heatCells.map(({ a, b, cell }, i) => (
-                  <span key={i} class={`hs-seg hs-seg--heat-${cell!.mode}`} style={pos(a, b)} title={cell!.text}>{fits(a, b) ? cell!.text : ""}</span>
+                  <span key={i} class={`hs-seg hs-seg--heat-${cell!.mode}`} style={pos(a, b)} title={cell!.text}>{fits(a, b) ? <span class="hs-seg-t">{cell!.text}</span> : ""}</span>
                 ))}
               </div>
             </div>
@@ -278,7 +283,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
                 {water.map((s, i) => (
                   <span key={i} class={`hs-seg ${s.warm && !holiday.tank ? "hs-seg--water" : "hs-seg--water-idle"}`}
                         style={pos(s.start, s.end)} title={holiday.tank ? "desligado" : s.text}>
-                    {fits(s.start, s.end) ? (holiday.tank ? "desligado" : s.text) : ""}
+                    {fits(s.start, s.end) ? <span class="hs-seg-t">{holiday.tank ? "desligado" : s.text}</span> : ""}
                   </span>
                 ))}
               </div>
@@ -297,7 +302,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
           )}
 
           {isToday && nowMs >= bounds.startMs && nowMs <= bounds.endMs && (
-            <span class="dc-now" style={{ "--f": nowF } as never} aria-hidden="true" />
+            <span class="dc-now" style={{ "--f": nowF } as never} aria-hidden="true"><i /></span>
           )}
         </div>
 

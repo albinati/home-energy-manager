@@ -25,7 +25,7 @@
   padding: var(--space-4) var(--space-5);
   background: var(--bg-card);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
 }
 .is-who { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-sm); color: var(--text-dim); }
 .is-who svg { flex: none; color: var(--text-mute); }
@@ -52,7 +52,7 @@
   background: var(--bg-card);
   border-radius: var(--radius-lg);
   padding: var(--space-5);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
   min-width: 0;
 }
 .is-eyebrow {
@@ -85,7 +85,7 @@
 .is-more-body { margin-top: var(--space-3); max-width: 100%; overflow-x: auto; }
 .is-section > .is-more { margin-top: var(--space-3); }
 .is-apply {
-  background: var(--accent); color: var(--text-on-accent); border: 0; cursor: pointer;
+  background: var(--accent-fill); color: var(--text-on-accent); border: 0; cursor: pointer;
   border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); font-weight: 600; font-size: var(--font-sm);
 }
 .is-apply:disabled { opacity: 0.5; cursor: default; }

@@ -22,9 +22,10 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   (lazy chunk), `@preact/signals`, plain CSS + custom properties (no Tailwind,
   no CSS-in-JS). Served by nginx in a separate `hem-ui` container.
 - **Routes:**
-  - `/` Home v2 (#879): status line, three tiles (Casa, Água quente, Bateria),
-    money (today + Octopus bill), ONE band strip (tariff / grid / heating /
-    water lanes), house mode (admin).
+  - `/` Home v3 (#897, #963): status line, "Agora" (flow tracks + the house
+    figure), "O dia" (sol / bateria / consumo chart with tariff, heating and water
+    lanes), Bateria / Aquecimento / Água quente cards, money (today + Octopus
+    bill), house mode (admin).
   - `/insights` recommendations ("O que fazer"), the week (bill, energy per
     band, solar, battery arbitrage) and the house (cooling/heating rates);
     detailed charts and the fair-tariff comparison sit behind each tile's
@@ -35,28 +36,33 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
     reachable from Insights (battery tile, "ver mais") and from Settings.
 
 ## Aesthetic Direction
-- **Direction:** Apple/Tesla glanceable — deep-dark, borderless, monochrome-first,
-  data-dense. Hierarchy from size + weight + elevation, not color or chrome.
-- **Decoration level:** intentional. Cards float on a two-layer shadow + specular
-  sheen, not borders or accent edges. Subtle ambient background drift.
-- **Mood:** serious instrument for a real system. Honest, quiet, fast.
+- **Direction:** a quiet instrument on neutral graphite: borderless,
+  monochrome-first, data-dense. Hierarchy from size + weight + elevation, not
+  color or chrome. Color and movement are reserved for what the house is doing.
+- **Decoration level:** restrained. Cards float on a faint hairline, a specular
+  top line and a two-layer shadow; a neutral highlight follows the mouse. One
+  calm neutral glow drifts behind the page.
+- **Mood:** serious instrument for a real system. Honest, quiet, alive.
 - **Performance is a design constraint:** above-the-fold load ~0.2s on a 2-vCPU /
   4GB ARM box. Any visual choice that costs that budget is wrong by default.
 
-## Typography (DELIBERATE: system fonts)
-- **Stack:** `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif`.
-- **Mono:** `ui-monospace, "SF Mono", Menlo, Consolas, monospace` (timestamps, code).
-- **Why system, not a custom typeface:** zero font-load cost, native rendering,
-  fits the 0.2s budget and the "instrument, not brochure" posture. The 2026-06-16
-  audit flagged system fonts as the one "AI tell" — **accepted and overruled**:
-  on this hardware, for a glanceable ops console, perf + native feel win. Revisit
-  only if the perf budget changes.
+## Typography (Geist, self-hosted)
+- **Stack (`--font-sans`):** `"Geist"`, two metric-matched local fallbacks (Arial /
+  Liberation Sans, Roboto), then the system stack.
+- **Mono (`--font-mono`):** `"Geist Mono"` (timestamps, code).
+- **Why:** owner decision 2026-12-31. Geist (SIL OFL) has clear tabular figures
+  and gives the console one voice on every device.
+- **Loading rules:** fonts ship in the bundle (`@fontsource-variable/*`, latin
+  subset, `styles/fonts.css`). No request to a font host, ever: the app lives on
+  a private network. `font-display: swap`; only the UI face is preloaded (~30 kB,
+  one variable file for every weight); the fallbacks carry `size-adjust` /
+  `ascent-override` so the swap does not move the layout.
 - **Numbers:** `font-variant-numeric: tabular-nums` on all focal/data numbers.
 - **Type scale (tokens):** `--font-2xs 0.68rem`, `--font-xs 0.75`, `--font-sm 0.875`,
   `--font-md 1rem` (base), `--font-lg 1.125`, `--font-xl 1.5`, `--font-2xl 2`,
   `--font-display 3.25rem` (one focal number per card),
   `--font-hero 4.5rem` (single anchor number per surface).
-- **Weights:** 400 body, 500 nav/labels, 600 section titles/eyebrows/pills,
+- **Weights:** 400 body, 500 nav/labels, 600 section titles/eyebrows,
   700 headings + focal numbers.
 - **Eyebrow pattern:** `--font-2xs`, weight 700, `text-transform: uppercase`,
   `letter-spacing: var(--tracking-eyebrow)` (0.12em). Used for all section labels.
@@ -64,25 +70,27 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
 
 ## Color
 - **Approach:** restrained + strictly semantic. Color is meaning, never decoration.
-- **Surfaces (dark, default):** `--bg #090b11` → `--bg-card #141926` →
-  `--bg-card-2 #1c2330` → `--bg-card-3 #29313f` (true elevation ladder, not
-  lightness inversion). `--border #2b3340`, `--border-strong #3a4350`.
-- **Text:** `--text #f3f4f6`, `--text-dim #9ca3af`, `--text-mute #838b98`
-  (lightened from #6b7280 to clear WCAG AA on cards).
-- **Brand/state:** `--accent #3b82f6` (blue = interaction signal only),
-  `--ok #10b981`, `--warn #f59e0b`, `--bad #ef4444`.
-- **Tariff bands (same in both themes for legibility):** `--cheap #10b981`,
-  `--standard #6b7280`, `--peak #f59e0b`. Text ON a filled band uses
-  `--on-cheap #04120c`, `--on-standard` (#fff dark / #0f172a light) and
-  `--on-peak #1c1103` (each >= 4.5:1 on its fill, per theme). `--neg-price
-  #2563eb` / `--neg #38bdf8` (paid-to-import) exist for the dynamic-tariff
-  path only; never draw a negative lane on a banded tariff.
-- **Energy domains (FIXED — never repurpose):** `--pv #fbbf24` (solar),
-  `--batt #10b981`, `--grid #60a5fa`, `--house #c084fc`, `--import #ef4444`,
-  `--export #10b981`, `--thermal #fb923c` (heating and tank: heating segments,
-  the water lane and tank tiles; light theme `#ea580c`).
-- **Light theme:** separately hand-tuned in `tokens.css` (`.theme-light`); darker
-  brand/state values for contrast on white. `color-scheme` is set per theme.
+- **Surfaces (dark, default):** neutral graphite, no blue cast:
+  `--bg #0b0b0c` → `--bg-card #151517` → `--bg-card-2 #1b1b1e` →
+  `--bg-card-3 #252528` (a true elevation ladder). `--border` /
+  `--border-strong` / `--hairline` / `--sheen` / `--spot` / `--ambient` are
+  translucent neutrals.
+- **Text:** `--text #fafafa`, `--text-dim #a4a4ab`, `--text-mute #8e8e96` (the
+  dimmest that still clears 4.5:1 up to `--bg-card-3`).
+- **Brand/state:** `--accent #3b82f6` (blue = interaction signal only: links,
+  focus), `--accent-fill` (filled buttons under white text; the accent itself is
+  3.7:1), `--ok #10b981`, `--warn #f59e0b`, `--bad #ef4444`.
+- **Tariff bands:** `--cheap`, `--standard #6b7280`, `--peak`. Text ON a filled
+  band uses `--on-cheap`, `--on-standard` (#fff dark / #0f172a light) and
+  `--on-peak` (each >= 4.5:1 on its fill, per theme). `--neg-price` / `--neg`
+  (paid-to-import) exist for the dynamic-tariff path only; never draw a negative
+  lane on a banded tariff.
+- **Energy domains (FIXED — never repurpose):** `--pv` (solar), `--batt`,
+  `--grid`, `--house`, `--import`, `--export`, `--thermal` (heating and tank).
+  When `--batt` or `--thermal` is used as TEXT, use `--batt-text` /
+  `--thermal-text` (darker in the light theme).
+- **Light theme:** the same neutral family, hand-tuned in `tokens.css`
+  (`.theme-light`): `#f4f4f5` page, white cards, zinc text.
 - **Rule:** no `var(--x, #literal)` fallbacks. Every color is a defined token.
 
 ## Spacing
@@ -102,30 +110,51 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   pill, theme toggle. At ≤ 420 px the clock is dropped so the Admin pill and
   the theme toggle are never clipped. No Journal link in the nav.
 - **Max content widths:** home `1200px`, settings `980px`. TopNav full-width sticky.
-- **Cards (borderless):** specular sheen + inset highlight + faint hairline
-  (`rgba(255,255,255,0.045)` dark / `rgba(15,23,42,0.06)` light) + two-layer shadow.
-  No grey frame, no colored accent edge. Domain identity reads from the header
-  icon + the focal-number tint, never the card border.
+- **Cards (borderless):** `--shadow-card` = inset hairline + specular top line +
+  two-layer shadow. No grey frame, no colored accent edge. Domain identity reads
+  from the header icon + the focal-number tint, never the card border.
 - **Radius:** `--radius-sm 6px` (buttons/inputs), `--radius 10px` (modals/tabs),
   `--radius-lg 18px` (cards/hero), `--radius-pill 999px` (pills/segmented controls).
-- **Hover:** elevation lift (translateY -2px) + stronger shadow. Never a color flip.
+- **Hover:** cards get a stronger shadow + the pointer highlight. They do NOT
+  move (a card that slides away from a resting pointer jitters). Never a color
+  flip. Buttons press to 0.97.
+- **Touch:** every control reaches a 44px hit box on `pointer: coarse` through an
+  invisible overlay (base.css); desktop density does not change.
+- **Fixed overlays stay outside cards:** a transformed card is a containing block, so
+  modals render as siblings of the card, not inside it.
 - **Focus:** 2px solid outline, 2px offset (global `:focus-visible`).
 - **Mobile rule (from brief):** 50/50 rows stack to full-width; full-width charts
   stay full-width.
 
-## Motion
-- **Approach:** intentional, choreographed from shared tokens. Default ON, with an
-  in-app reduce-motion toggle that overrides the OS (`--*` collapse to 0.001ms).
-- **Tokens:** `--dur-enter 420ms`, `--stagger-step 40ms`, and the sub-scale
-  `--dur-fast 140ms` (hovers, colour flips) / `--dur-med 220ms` (small moves,
-  fades) / `--dur-slow 700ms` (focal-number settles, big fills);
-  `--ease-entrance cubic-bezier(0.22,1,0.36,1)` (card rise),
-  `--ease-lock cubic-bezier(0.34,1.3,0.64,1)` (~2% focal-number settle overshoot).
-- **Signature motions:** modal/toast/backdrop entrances, ambient
-  `body-bg-drift` (60s), skeleton shimmer.
-- **Rule:** durations come from the token scale. The 2026-07-02 consolidation
-  converted ~52 ad-hoc values; the only literals left are the ambient loops
-  (`body-bg-drift 60s`, skeleton shimmer 1.4s) — keep it that way.
+## Motion (with meaning)
+- **Approach:** movement says something about the house or confirms an action.
+  Original CSS/SVG + small hooks in `ui/src/components/motion/`; no animation
+  library, no canvas, no WebGL.
+- **Tokens:** `--dur-enter 420ms`, `--stagger-step 40ms`, `--dur-press 120ms`,
+  `--dur-fast 140ms`, `--dur-med 220ms`, `--dur-slow 700ms`, `--dur-draw 1400ms`,
+  loops `--dur-loop` (charging sheen), `--dur-wave` (tank), `--dur-ambient`;
+  `--ease-entrance` (card rise, fills, now-line, settling numbers),
+  `--ease-lock` (~2% overshoot: thumbs only, never a measured value).
+- **What moves:** flow tracks (speed = 1.6/kW s per dot, clamped 0.45–2.4 s, set
+  as `playbackRate` so the phase never jumps; reversed when energy goes into the
+  device); focal numbers settle from the previous value when the displayed text
+  changes (never from zero, never on an unchanged poll, never outside
+  [previous, new]); the "O dia" curves draw in once and the now-line glides;
+  battery sheen only while charging; tank ripple only while below target and
+  heating; sliding thumbs on the nav, house mode and Hoje/Amanhã.
+- **Live means live:** tracks (dimmed), sheen and ripple stop on stale Fox data
+  or when the cockpit poll has failed twice, and the "(há N min)" marker shows.
+- **Not moved:** money (an in-between figure was never measured).
+- **Only `transform`, `opacity`, `background-position`** (plus the one-off
+  `clip-path` draw-in). No per-frame Preact re-render: a tween writes one text
+  node, the pointer highlight writes two CSS variables from one listener.
+- **Nothing starts hidden:** card entrance is a short rise, no fade.
+- **Reduce motion:** `lib/motion.ts` is the single gate (`hem.motion`: default
+  `auto` follows the OS `prefers-reduced-motion` and reacts to its changes; an
+  explicit `on` / `off` wins). Under it every CSS animation and transition
+  collapses (delays too) and script motion jumps to the end state. There is no
+  on-screen switch yet (planned for Settings, story B).
+- **Rule:** durations come from the token scale.
 
 ## Effects
 - `--shadow: 0 1px 1px /50%, 0 12px 32px /50%` (dark); `--shadow-lg` larger.
@@ -133,7 +162,7 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   blue signals interaction, not ambient decoration.
 
 ## Non-Negotiables
-1. **Deep-dark default**, light theme separately tuned. Elevation ladder, not inversion.
+1. **Neutral graphite dark default**, light theme separately tuned. Elevation ladder, not inversion.
 2. **Borderless** — depth from shadow + specular, never frame borders or accent edges.
 3. **No emoji** — all icons are inline SVG. (Audit found stray sun glyph / ◉ markers;
    keep purging them.)
@@ -141,7 +170,8 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
    repurposed for decoration.
 5. **Info-dense, not marketing** — no hero happy-talk, no "Built for X" copy, no
    3-column icon-circle feature grids, no purple gradients, no centered-everything.
-6. **System fonts** — deliberate; see Typography.
+6. **Self-hosted Geist / Geist Mono** — no third-party font or asset host at
+   runtime; see Typography.
 7. **Performance budget (~0.2s above-fold)** trumps visual flourish. Home and
    Settings load no ECharts; charts live behind Insights "ver mais".
    Owner exception (2026-11-01, epic #897): Home may carry ONE chart, the "O dia"
@@ -173,6 +203,7 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
 | 2026-11-01 | Home v3 (epic #897, owner-approved): Home may carry ONE hand-rolled SVG chart ("O dia": Hoje/Amanhã, sol, bateria %, consumo) with the BandStrip table turned into Tarifa / Aquecer / Água lanes under it; "Agora" becomes flow pills (entra / vai para); MoneyCard keeps only the money | Owner wants the day readable at a glance. Chart stays lib-free so the ~0.2 s budget holds |
 | 2026-11-01 | 2026-10-29 exception retired: v3 BatteryCard shows state words; battery kW only in the Agora pills (#907) | Every number once again |
 | 2026-11-01 | Home may carry per-device admin controls (Aquecimento meta/feedback, Água banho extra), always simulate → confirm, admin only — epic #897 | The owner acts on a device from the card that shows it; every write still goes through simulate → confirm → apply and never renders for the viewer |
+| 2026-12-31 | Owner decision (epic #962, story #963): Geist + Geist Mono self-hosted (replaces the system-font rule of 2026-06-17); neutral graphite surfaces; motion with meaning on Home (flow tracks, settling numbers, gauges, sliding thumbs). React Bits was the visual reference only: its licence forbids redistribution, so every effect is original code | The web app needed a real step up in its interface |
 
 ## Gap status (2026-07-02 re-audit — was "Open Gaps", 2026-06-16)
 All gaps re-verified against source on 2026-07-02 (4-sweep conformity audit):

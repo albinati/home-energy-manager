@@ -1,9 +1,10 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   simulateBatch, applyBatch, simulateProposeOptimization, proposeOptimization,
 } from "../../../lib/endpoints";
 import { HemApiError } from "../../../lib/api";
 import { Modal } from "../../common/Modal";
+import { useThumb } from "../../motion/useThumb";
 import { toast } from "../../../lib/toast";
 import type { ActionDiffResponse, CockpitVacation, PlanFrontsBattery, PlanFrontsTariff, SimulateBatchResponse } from "../../../lib/types";
 import { toDatetimeLocal, isAwayPreset, vacationHelp } from "./logic";
@@ -45,6 +46,16 @@ export function ModeBox({ vacation, preset, battery, tariff, nowMs, tz, onChange
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
+  const thumb = useThumb<HTMLDivElement>();
+  // The trigger is disabled while simulating, so the Modal cannot remember it:
+  // give focus back here once the dialog is gone.
+  const opener = useRef<HTMLElement | null>(null);
+  const open = confirm != null;
+  useEffect(() => {
+    if (open) return;
+    const t = setTimeout(() => { if (opener.current?.isConnected) opener.current.focus(); opener.current = null; });
+    return () => clearTimeout(t);
+  }, [open]);
   const guard = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -90,12 +101,13 @@ export function ModeBox({ vacation, preset, battery, tariff, nowMs, tz, onChange
   const canApply = dirty && (sel === "normal" || !!ret) && !busy;
 
   return (
+    <>
     <section class="hs-card hs-mode" aria-label="Modo da casa">
       <div class="hs-mode-row">
         <h2 class="hs-eyebrow">Modo da casa</h2>
-        <div class="hs-seg-ctl" role="radiogroup" aria-label="Modo da casa">
+        <div class="hs-seg-ctl thumbed" ref={thumb} role="radiogroup" aria-label="Modo da casa">
           {([["normal", "Normal"], ["vacation", "Férias até…"]] as const).map(([k, label]) => (
-            <button key={k} type="button" role="radio" aria-checked={sel === k}
+            <button key={k} type="button" role="radio" aria-checked={sel === k} data-active={sel === k ? true : undefined}
                     class={`hs-seg-btn${sel === k ? " is-active" : ""}`} onClick={() => setSel(k)}>{label}</button>
           ))}
         </div>
@@ -107,13 +119,15 @@ export function ModeBox({ vacation, preset, battery, tariff, nowMs, tz, onChange
           </label>
         )}
         {dirty && (
-          <button type="button" class="btn btn--sm btn--primary" disabled={!canApply} onClick={simulateMode}>Aplicar</button>
+          <button type="button" class="btn btn--sm btn--primary" disabled={!canApply} onClick={(e) => { opener.current = e.currentTarget; simulateMode(); }}>Aplicar</button>
         )}
         <span class="grow" />
-        <button type="button" class="btn btn--sm" disabled={busy} onClick={simulateReplan}>Replanejar agora</button>
+        <button type="button" class="btn btn--sm" disabled={busy} onClick={(e) => { opener.current = e.currentTarget; simulateReplan(); }}>Replanejar agora</button>
       </div>
       <p class="hs-help">{vacationHelp(vacation, battery, tariff, nowMs, tz)}</p>
+    </section>
 
+      {/* outside the card: a transformed ancestor would trap the fixed backdrop */}
       <Modal
         open={confirm != null}
         onClose={() => setConfirm(null)}
@@ -141,6 +155,6 @@ export function ModeBox({ vacation, preset, battery, tariff, nowMs, tz, onChange
           </>
         )}
       </Modal>
-    </section>
+    </>
   );
 }

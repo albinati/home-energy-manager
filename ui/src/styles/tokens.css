@@ -6,23 +6,30 @@
 :root, :root.theme-dark {
   /* Native form controls / scrollbars match the dark theme. */
   color-scheme: dark;
-  /* surfaces — redesign (Claude Design handoff): richer, cooler near-black with
-   * more elevation separation. */
-  --bg: #090b11;
-  --bg-card: #141926;
-  --bg-card-2: #1c2330;
-  --bg-card-3: #29313f;
-  --border: #2b3340;
-  --border-strong: #3a4350;
+  /* surfaces — neutral graphite ladder (#963). No blue cast: colour is left
+   * to the data. */
+  --bg: #0b0b0c;
+  --bg-card: #151517;
+  --bg-card-2: #1b1b1e;
+  --bg-card-3: #252528;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  /* card edge: faint hairline + specular top line, never a frame */
+  --hairline: rgba(255, 255, 255, 0.055);
+  --sheen: rgba(255, 255, 255, 0.045);
+  /* pointer-follow highlight on cards + ambient wash (neutral on purpose) */
+  --spot: rgba(255, 255, 255, 0.055);
+  --ambient: rgba(255, 255, 255, 0.04);
 
-  /* text — --text-mute lightened from #6b7280 (≈3.63:1 on --bg-card, below
-   * WCAG AA for small labels) to ≈5.1:1 while staying dimmer than --text-dim. */
-  --text: #f3f4f6;
-  --text-dim: #9ca3af;
-  --text-mute: #838b98;
+  /* text — --text-mute is the dimmest that still clears 4.5:1 on --bg-card-2 */
+  --text: #fafafa;
+  --text-dim: #a4a4ab;
+  --text-mute: #8e8e96;
 
   /* brand + state */
   --accent: #3b82f6;
+  /* filled controls carry white text: the accent itself is 3.7:1 with white */
+  --accent-fill: #2563eb;
   --ok: #10b981;
   --warn: #f59e0b;
   --bad: #ef4444;
@@ -60,6 +67,10 @@
   /* heating/tank thermal line on the heating-plan chart. Was a never-defined
    * var(--thermal, …) fallback — now a real token (same colour). */
   --thermal: #fb923c;
+  /* domain colour used AS TEXT: same as the fill in dark, darker in light,
+   * where the fill hue is only ~3.6:1 on a white card */
+  --thermal-text: #fb923c;
+  --batt-text: #10b981;
 
   /* Breakpoints (F-010) — custom properties can't drive @media, so the scale
    * is documented here and enforced by review:
@@ -89,6 +100,10 @@
   /* tracked uppercase eyebrow/widget-header label spacing (redesign P4) */
   --tracking-eyebrow: 0.12em;
 
+  /* families (self-hosted Geist, SIL OFL — see styles/fonts.css) */
+  --font-sans: "Geist", "Geist Fallback", "Geist Fallback Roboto", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
   /* type scale — hierarchy carried by SIZE + WEIGHT contrast, not colour.
    * --font-display = the one focal number per card; --font-hero = the single
    * anchor number of a whole surface (live net power, today's saving). */
@@ -103,8 +118,8 @@
   --font-hero: 4.5rem;
 
   /* motion — single source of truth so all surfaces choreograph identically.
-   * --ease-entrance: staggered card rise. --ease-lock: ~2% overshoot for the
-   * focal-number settle only. */
+   * --ease-entrance: card rise, fills, settling numbers. --ease-lock: ~2%
+   * overshoot for thumbs only, never a measured value. */
   --dur-enter: 420ms;
   --stagger-step: 40ms;
   /* motion sub-scale (2026-07-02 consolidation, #595) — every transition picks
@@ -117,6 +132,14 @@
   --dur-slow: 700ms;
   --ease-entrance: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-lock: cubic-bezier(0.34, 1.3, 0.64, 1);
+  /* interaction + ambient loops (#963). Flow tracks keep one duration; live kW
+   * sets their playbackRate (components/motion/logic.ts), which keeps phase. */
+  --dur-press: 120ms;
+  --dur-draw: 1400ms;
+  --dur-loop: 900ms;   /* charging sheen */
+  --dur-flow: 1s;      /* flow tracks at playbackRate 1 */
+  --dur-wave: 9s;      /* tank surface while heating */
+  --dur-ambient: 60s;
 
   /* effects — cards float on two-layer depth now that coloured accent edges
    * are gone (Tesla soft-depth). Accent glow dialed back: blue is an
@@ -124,23 +147,30 @@
   --shadow: 0 1px 1px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.55), 0 26px 64px rgba(0, 0, 0, 0.6);
   --glow-accent: 0 0 16px rgba(59, 130, 246, 0.18);
+  --shadow-card: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--sheen), var(--shadow);
+  --shadow-card-lift: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--sheen), var(--shadow-lg);
 }
 
 /* Light theme — applied when src/lib/theme.ts sets .theme-light on <html>. */
 :root.theme-light {
   color-scheme: light;
-  --bg: #f5f6f8;
+  --bg: #f4f4f5;
   --bg-card: #ffffff;
-  --bg-card-2: #f1f5f9;
-  --bg-card-3: #e2e8f0;
-  --border: #cbd5e1;
-  --border-strong: #94a3b8;
+  --bg-card-2: #f4f4f5;
+  --bg-card-3: #e4e4e7;
+  --border: #d4d4d8;
+  --border-strong: #a1a1aa;
+  --hairline: rgba(24, 24, 27, 0.08);
+  --sheen: rgba(255, 255, 255, 0.6);
+  --spot: rgba(24, 24, 27, 0.035);
+  --ambient: rgba(255, 255, 255, 0.9);
 
-  --text: #0f172a;
-  --text-dim: #1e293b;
-  --text-mute: #475569;
+  --text: #18181b;
+  --text-dim: #3f3f46;
+  --text-mute: #52525b;
 
   --accent: #1d4ed8;
+  --accent-fill: #1d4ed8;
   --ok: #047857;
   --warn: #92400e;
   --bad: #991b1b;
@@ -162,9 +192,11 @@
   --import: #dc2626;
   --export: #059669;
   --thermal: #ea580c;
+  --thermal-text: #c2410c;
+  --batt-text: #047857;
 
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 2px 4px rgba(15, 23, 42, 0.08), 0 18px 48px rgba(15, 23, 42, 0.14);
+  --shadow: 0 1px 2px rgba(24, 24, 27, 0.06), 0 8px 24px rgba(24, 24, 27, 0.08);
+  --shadow-lg: 0 2px 4px rgba(24, 24, 27, 0.08), 0 18px 48px rgba(24, 24, 27, 0.14);
   --glow-accent: 0 0 16px rgba(37, 99, 235, 0.14);
 }
 
@@ -174,14 +206,15 @@
 @media (prefers-color-scheme: light) {
   :root:not(.theme-dark):not(.theme-light) {
     color-scheme: light;
-    --bg: #f8fafc;
+    --bg: #f4f4f5;
     --bg-card: #ffffff;
-    --bg-card-2: #f1f5f9;
-    --bg-card-3: #e2e8f0;
-    --border: #d1d5db;
-    --border-strong: #9ca3af;
-    --text: #0f172a;
-    --text-dim: #475569;
-    --text-mute: #64748b;
+    --bg-card-2: #f4f4f5;
+    --bg-card-3: #e4e4e7;
+    --border: #d4d4d8;
+    --border-strong: #a1a1aa;
+    --hairline: rgba(24, 24, 27, 0.08);
+    --text: #18181b;
+    --text-dim: #3f3f46;
+    --text-mute: #52525b;
   }
 }

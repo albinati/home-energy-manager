@@ -412,3 +412,12 @@ test("water lane: an active boost replaces the planned step during the hold only
   const other = waterBoostOf({ active: true, started_utc: "2026-10-09T10:00:00Z", until_utc: "2026-10-09T14:00:00Z", boost_target_c: 50 });
   assert.deepEqual(waterSegments(tank, axis, other).map((s) => s.text), ["47 °C (aquece)", "37 °C (economia)"]);
 });
+
+test("agoraStale: a dead poll ages the frozen reading", () => {
+  const now = { freshness: { fox: { age_s: 20, stale: false } } };
+  assert.equal(agoraStale(now), "");
+  assert.equal(agoraStale(now, null), "");
+  assert.equal(agoraStale(now, 25_000), " (há 1 min)");
+  assert.equal(agoraStale(now, 600_000), " (há 10 min)");
+  assert.equal(agoraStale(now, 7_200_000), " (há 2 h)");
+});
