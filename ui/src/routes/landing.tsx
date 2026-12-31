@@ -2,7 +2,8 @@ import { useEffect } from "preact/hooks";
 import { usePoll } from "../lib/poll";
 import { getCockpitNow, getPlanFronts, getStatusAlerts, getDhwBoost } from "../lib/endpoints";
 import { Spinner } from "../components/common/Spinner";
-import { computeChips, type Chip } from "../components/shell/AlertStrip";
+import { computeChips, type Chip } from "../components/shell/chips.ts";
+import { pollPaused } from "../lib/conn";
 import { StatusLine } from "../components/home/simple/StatusLine";
 import { AgoraFlow } from "../components/home/v3/AgoraFlow";
 import { DayCard } from "../components/home/v3/DayCard";
@@ -67,11 +68,14 @@ export default function Landing() {
   const f = fronts.data;
   const nowMs = Date.parse(data.now_utc);
   // Same threshold as the AlertStrip connection chip: nothing "live" keeps moving.
-  const pausedMs = now.failCount >= 2 && now.lastFetchAt != null ? Date.now() - now.lastFetchAt : null;
+  const pausedMs = now.lastFetchAt != null && pollPaused(now.failCount, now.lastFetchAt, Date.now())
+    ? Date.now() - now.lastFetchAt : null;
   const holiday = holidayFlags(data);
   // An unreachable /status/alerts must not read as "Tudo normal".
+  // computeChips still adds the connection chip when the alerts request failed (#967).
   const chips: Chip[] = alerts.error && !alerts.data
-    ? [{ key: "alerts-unavailable", tone: "warn", label: "Status indisponível", detail: alerts.error.message }]
+    ? [{ key: "alerts-unavailable", tone: "warn", label: "Status indisponível", detail: alerts.error.message },
+       ...computeChips(null, alerts.error)]
     : computeChips(alerts.data, alerts.error);
   const sha = buildSha();
   const planRunAt = f?.battery && !f.battery.error ? f.battery.plan_run_at : null;

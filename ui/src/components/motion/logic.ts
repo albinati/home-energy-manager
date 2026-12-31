@@ -29,9 +29,12 @@ export function gaugePct(v: number | null | undefined, min: number, max: number)
 }
 
 export interface ComfortMeter {
-  /** comfort band, % of the meter */
+  /** the plan's comfort band (its exact floor and ceiling), % of the meter */
   bandStart: number;
   bandEnd: number;
+  /** the same band widened by the tolerance, drawn as a fainter edge */
+  tolStart: number;
+  tolEnd: number;
   /** current temperature, % of the meter */
   pos: number;
 }
@@ -39,7 +42,7 @@ const METER_PAD_C = 2;
 
 /** Meter around the comfort band [floor, ceiling]. No floor or no reading: no
  *  meter. No ceiling: the band is open to the top of the scale. `tolerance`
- *  widens the band by what the comfort word forgives, so the two agree. */
+ *  is what the comfort word forgives: it sizes the fainter edge. */
 export function comfortMeter(
   temp: number | null | undefined, floor: number | null | undefined, ceiling: number | null | undefined,
   tolerance = 0,
@@ -49,8 +52,10 @@ export function comfortMeter(
   const min = Math.min(floor - METER_PAD_C, temp);
   const max = Math.max((ceil ?? floor + METER_PAD_C) + METER_PAD_C, temp);
   return {
-    bandStart: gaugePct(floor - tolerance, min, max) as number,
-    bandEnd: ceil != null ? (gaugePct(ceil + tolerance, min, max) as number) : 100,
+    bandStart: gaugePct(floor, min, max) as number,
+    bandEnd: ceil != null ? (gaugePct(ceil, min, max) as number) : 100,
+    tolStart: gaugePct(floor - tolerance, min, max) as number,
+    tolEnd: ceil != null ? (gaugePct(ceil + tolerance, min, max) as number) : 100,
     pos: gaugePct(temp, min, max) as number,
   };
 }

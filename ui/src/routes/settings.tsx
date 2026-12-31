@@ -13,6 +13,11 @@ import { Modal } from "../components/common/Modal";
 import { Link } from "wouter-preact";
 import { SettingField } from "../components/settings/SettingField";
 import { BatchBar } from "../components/settings/BatchBar";
+import { MorningWarmupCard } from "../components/settings/MorningWarmupCard";
+import { MotionControl } from "../components/settings/MotionControl";
+import {
+  MORNING_KEYS, WARMUP_END_KEY, WARMUP_START_KEY, WARMUP_TARGET_KEY, validateMorning,
+} from "../components/settings/morning.ts";
 import {
   VISIBLE_GROUPS, ADVANCED_GROUPS, labelFor, filterAdvanced, modeLine, safetyFlagText, isGenericSummary,
   parseApiError,
@@ -23,13 +28,29 @@ import type { SettingSpec, SimulateBatchResponse } from "../lib/types";
 import "../components/settings/settings.css";
 import "../components/settings/settings-advanced.css";
 
+// Dev-only fixture switch (`?mock=1`); eliminated from the production bundle.
+const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).get("mock") === "1";
+
+const loadSettings = async () => {
+  if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/settings")).mockSettings();
+  return getSettings();
+};
+const simulate = async (changes: Record<string, unknown>) => {
+  if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/settings")).mockSimulate(changes);
+  return simulateBatch(changes);
+};
+const apply = async (id: string, changes: Record<string, unknown>) => {
+  if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/settings")).mockApply(changes);
+  return applyBatch(id, changes);
+};
+
 function isEqual(a: unknown, b: unknown): boolean {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
   return a === b;
 }
 
 export default function Settings() {
-  const settings = useFetch(getSettings, []);
+  const settings = useFetch(loadSettings, []);
   const [pending, setPending] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [simResult, setSimResult] = useState<SimulateBatchResponse | null>(null);
@@ -103,7 +124,7 @@ export default function Settings() {
         const spec = specByKey.get(k);
         if (spec && !isEqual(v, spec.value)) cleanChanges[k] = v;
       }
-      const result = await simulateBatch(cleanChanges);
+      const result = await simulate(cleanChanges);
       setSimResult(result);
       setSimOpen(true);
     } catch (e) {
@@ -122,7 +143,7 @@ export default function Settings() {
       // Re-derive {KEY: proposed} from the simulated sub_actions (per-key
       // after is a single-entry {KEY: value} object).
       const changes = Object.fromEntries(simResult.sub_actions.map((sa) => [sa.key, sa.after[sa.key]]));
-      const result = await applyBatch(simResult.simulation_id, changes);
+      const result = await apply(simResult.simulation_id, changes);
       toast.success(`${result.results.length} ajuste${result.results.length === 1 ? "" : "s"} aplicado${result.results.length === 1 ? "" : "s"}`);
       setPending({});
       setSimOpen(false);
@@ -135,7 +156,7 @@ export default function Settings() {
         // Sat past the 5 min TTL (or the id was used): re-simulate, show the fresh diff, ask again.
         try {
           const cleanChanges = Object.fromEntries(simResult.sub_actions.map((sa) => [sa.key, sa.after[sa.key]]));
-          setSimResult(await simulateBatch(cleanChanges));
+          setSimResult(await simulate(cleanChanges));
           toast.error("Simulação expirada", "Confira o resumo atualizado e confirme de novo.");
         } catch (e2) {
           const err2 = e2 as HemApiError;
@@ -154,7 +175,8 @@ export default function Settings() {
     }
   };
 
-  if (settings.loading) {
+  // A refetch after apply keeps the page (and the open sections) on screen.
+  if (settings.loading && !settings.data) {
     return (
       <div class="settings-page">
         <Spinner label="Carregando ajustes…" />
@@ -192,6 +214,21 @@ export default function Settings() {
         />
       ));
 
+  // "Água quente de manhã": one card over its three keys (an older backend
+  // that lacks them falls back to the plain fields).
+  const eff = (k: string) => pending[k] ?? specByKey.get(k)?.value;
+  const hasMorning = MORNING_KEYS.every((k) => specByKey.has(k));
+  const morning = {
+    target: Number(eff(WARMUP_TARGET_KEY)),
+    start: Number(eff(WARMUP_START_KEY)),
+    end: Number(eff(WARMUP_END_KEY)),
+  };
+  const morningDirty = pendingIn(MORNING_KEYS) > 0;
+  const blocked = hasMorning && morningDirty && validateMorning(morning)
+    ? "Corrija “Água quente de manhã” antes de simular." : undefined;
+  const normalTarget = Number(specByKey.get("DHW_TEMP_NORMAL_C")?.value);
+  const revertMorning = () => MORNING_KEYS.forEach(onRevert);
+
   return (
     <div class="settings-page">
       <header class="settings-header">
@@ -203,26 +240,40 @@ export default function Settings() {
         </div>
       </header>
 
-      <section class="settings-mode" aria-label="Modo da casa">
+      <section class="set-card settings-mode" aria-label="Modo da casa">
         <span class="settings-mode-label">Modo da casa</span>
         <strong class="settings-mode-value">{modeText}</strong>
-        <Link href="/" class="settings-mode-link">mudar na Casa</Link>
+        <Link href="/" class="settings-mode-link set-link">mudar na Casa</Link>
       </section>
 
-      {VISIBLE_GROUPS.map((g) => (
-        <div class="settings-section" key={g.id}>
-          <div class="settings-section-header">
-            <div class="settings-section-title">
-              {g.title}
-              {pendingIn(g.keys) > 0 && <span class="settings-tab-badge">{pendingIn(g.keys)}</span>}
+      {VISIBLE_GROUPS.map((g) => {
+        const withCard = hasMorning && g.keys.some((k) => MORNING_KEYS.includes(k));
+        const keys = withCard ? g.keys.filter((k) => !MORNING_KEYS.includes(k)) : g.keys;
+        return (
+          <section class="settings-section" key={g.id} aria-labelledby={`set-h-${g.id}`}>
+            <div class="settings-section-header">
+              <h2 class="settings-section-title" id={`set-h-${g.id}`}>
+                {g.title}
+                {pendingIn(g.keys) > 0 && <span class="settings-tab-badge">{pendingIn(g.keys)}</span>}
+              </h2>
+              {g.subtitle && <p class="settings-section-subtitle">{g.subtitle}</p>}
             </div>
-            {g.subtitle && <div class="settings-section-subtitle">{g.subtitle}</div>}
-          </div>
-          <div class="setting-group-fields">{renderFields(g.keys, true)}</div>
-        </div>
-      ))}
+            {withCard && (
+              <MorningWarmupCard
+                value={morning} dirty={morningDirty} onChange={onChange} onRevert={revertMorning}
+                errors={MORNING_KEYS.map((k) => applyErrors[k]).filter((e): e is string => !!e)}
+                normalTargetC={Number.isFinite(normalTarget) ? normalTarget : null}
+                preset={presetVal} daikinMode={String(specByKey.get("DAIKIN_CONTROL_MODE")?.value ?? "")}
+              />
+            )}
+            <div class="set-card setting-group-fields">{renderFields(keys, true)}</div>
+          </section>
+        );
+      })}
 
-      <details class="settings-advanced" open={advOpen || searching} onToggle={(e) => setAdvOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <MotionControl />
+
+      <details class="set-card settings-advanced" open={advOpen || searching} onToggle={(e) => setAdvOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>
           <span class="settings-advanced-title">Avançado</span>
           <span class="settings-advanced-sub">todos os outros ajustes ({advancedAll.length})</span>
@@ -252,11 +303,12 @@ export default function Settings() {
         </div>
       </details>
 
-      <p class="settings-journal-link"><Link href="/report">Registro de ações →</Link></p>
+      <p class="settings-journal-link"><Link href="/report" class="set-link">Registro de ações →</Link></p>
 
       <BatchBar
         pendingCount={pendingCount}
         busy={busy}
+        blocked={blocked}
         stage={simOpen ? (simResult ? "apply" : "simulate") : "edit"}
         onSimulate={onSimulate}
         onDiscardAll={onDiscardAll}

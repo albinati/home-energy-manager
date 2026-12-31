@@ -1,5 +1,5 @@
 import { Icon } from "../../common/Icon";
-import type { Chip } from "../../shell/AlertStrip";
+import type { Chip } from "../../shell/chips.ts";
 
 // One sentence. If anything is wrong the alert chips REPLACE it (same tones as
 // the shell AlertStrip: bad / warn).

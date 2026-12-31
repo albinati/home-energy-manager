@@ -31,11 +31,11 @@
 }
 .input--text { width: 14rem; }
 
-/* Slider input (range + number combo) */
+/* Slider input (range + number combo). The input itself is a 44px hit box; the
+ * visible track is drawn inside it and filled up to --fill. */
 .slider-input {
   display: flex;
   flex-direction: column;
-  gap: var(--space-0);
   min-width: 220px;
 }
 .slider-input-row {
@@ -51,51 +51,54 @@
 .slider-input-range {
   -webkit-appearance: none;
   appearance: none;
+  display: block;
   width: 100%;
-  height: 6px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  outline: none;
+  height: 44px;
+  background: transparent;
   margin: 0;
   cursor: pointer;
 }
+.slider-input-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--bg-card-3) var(--fill, 0%));
+}
+.slider-input-range::-moz-range-track { height: 8px; border-radius: var(--radius-pill); background: var(--bg-card-3); }
+.slider-input-range::-moz-range-progress { height: 8px; border-radius: var(--radius-pill); background: var(--accent); }
 .slider-input-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  margin-top: -8px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--bg-card);
-  box-shadow: 0 0 0 1px var(--accent), var(--glow-accent);
+  background: var(--text);
+  border: 2px solid var(--accent);
+  box-shadow: var(--shadow);
   cursor: pointer;
-  transition: transform var(--dur-fast);
+  transition: transform var(--dur-med) var(--ease-lock);
 }
-.slider-input-range::-webkit-slider-thumb:hover { transform: scale(1.1); }
+.slider-input-range:active::-webkit-slider-thumb { transform: scale(1.15); }
 .slider-input-range::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--bg-card);
-  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--text);
+  border: 2px solid var(--accent);
   cursor: pointer;
 }
 .slider-input-default-mark {
   position: absolute;
   top: 50%;
   width: 2px;
-  height: 12px;
+  height: 16px;
   background: var(--text-mute);
   transform: translate(-1px, -50%);
   pointer-events: none;
   border-radius: 1px;
   opacity: 0.7;
 }
-.slider-input-number {
-  width: 5.5rem;
-}
+.slider-input-number { width: 5.5rem; }
 .slider-input-unit {
   font-size: var(--font-sm);
   color: var(--text-dim);
@@ -104,40 +107,40 @@
 .slider-input-ticks {
   display: flex;
   justify-content: space-between;
-  padding: 0 90px 0 4px;
+  /* stop under the number box + unit, which sit right of the track */
+  padding-right: calc(5.5rem + 1.5rem + var(--space-2) * 2);
   font-size: var(--font-xs);
   color: var(--text-mute);
   font-variant-numeric: tabular-nums;
 }
 
-/* Toggle */
+/* Switch: the thumb travels (transform only), with the small --ease-lock overshoot. */
 .toggle {
-  position: relative;
-  width: 36px;
-  height: 20px;
+  flex: none;
+  width: 52px;
+  height: 32px;
   border-radius: var(--radius-pill);
-  background: var(--bg-card-2);
+  background: var(--bg-card-3);
   border: 1px solid var(--border);
-  transition: background var(--dur-fast), border-color var(--dur-fast);
+  position: relative;
+  transition: background var(--dur-med), border-color var(--dur-med);
 }
 .toggle-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
-  background: var(--text-dim);
+  width: 26px;
+  height: 26px;
+  background: var(--text);
   border-radius: 50%;
-  transition: left var(--dur-fast), background var(--dur-fast);
+  box-shadow: var(--shadow);
+  transition: transform var(--dur-med) var(--ease-lock);
 }
-.toggle--on {
-  background: rgba(59,130,246,0.25);
-  border-color: var(--accent);
-}
-.toggle--on .toggle-thumb {
-  left: 18px;
-  background: var(--accent);
-}
+:root.theme-light .toggle-thumb { background: var(--bg-card); }
+:root.theme-light .slider-input-range::-webkit-slider-thumb { background: var(--bg-card); }
+:root.theme-light .slider-input-range::-moz-range-thumb { background: var(--bg-card); }
+.toggle--on { background: var(--accent-fill); border-color: var(--accent-fill); }
+.toggle--on .toggle-thumb { transform: translateX(20px); }
 
 /* Buttons */
 .btn {
@@ -168,3 +171,18 @@
   padding: 4px var(--space-3);
   font-size: var(--font-sm);
 }
+
+/* − value + */
+.set-step { display: inline-flex; align-items: center; gap: var(--space-1); }
+.set-step-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-2);
+  font-size: var(--font-lg);
+  line-height: 1;
+  transition: background var(--dur-fast), opacity var(--dur-fast);
+}
+.set-step-btn:hover:not(:disabled) { background: var(--bg-card-3); }
+.set-step-btn:disabled { opacity: 0.35; cursor: default; }
+.set-step-val { min-width: 4rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }

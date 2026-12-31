@@ -30,8 +30,9 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
     band, solar, battery arbitrage) and the house (cooling/heating rates);
     detailed charts and the fair-tariff comparison sit behind each tile's
     "ver mais".
-  - `/settings` (admin) Conforto, Água quente, Conta + a collapsed, searchable
-    Avançado with every runtime key; simulate then apply batch flow.
+  - `/settings` (admin) Conforto, Água quente (with the "Água quente de manhã"
+    card), Conta, the device-local "Animações" control, and a collapsed,
+    searchable Avançado with every runtime key; simulate then apply batch flow.
   - `/report` Journal / "Registro de ações" (admin). Not in the top nav:
     reachable from Insights (battery tile, "ver mais") and from Settings.
 
@@ -82,7 +83,9 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   3.7:1), `--ok #10b981`, `--warn #f59e0b`, `--bad #ef4444`.
 - **Tariff bands:** `--cheap`, `--standard #6b7280`, `--peak`. Text ON a filled
   band uses `--on-cheap`, `--on-standard` (#fff dark / #0f172a light) and
-  `--on-peak` (each >= 4.5:1 on its fill, per theme). `--neg-price` / `--neg`
+  `--on-peak` (each >= 4.5:1 on its fill, per theme). Text on a state fill uses
+  `--on-ok` / `--on-warn` (dark ink in the dark theme, where white is 2.5:1 on
+  `--ok` and 2.1:1 on `--warn`; white in the light theme). `--neg-price` / `--neg`
   (paid-to-import) exist for the dynamic-tariff path only; never draw a negative
   lane on a banded tariff.
 - **Energy domains (FIXED — never repurpose):** `--pv` (solar), `--batt`,
@@ -118,8 +121,18 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
 - **Hover:** cards get a stronger shadow + the pointer highlight. They do NOT
   move (a card that slides away from a resting pointer jitters). Never a color
   flip. Buttons press to 0.97.
-- **Touch:** every control reaches a 44px hit box on `pointer: coarse` through an
-  invisible overlay (base.css); desktop density does not change.
+- **Touch:** on `pointer: coarse`, buttons, switches, nav links, the brand and
+  text controls reach a 44px hit box through an invisible overlay, and text
+  fields and disclosure rows a 44px min height (base.css); desktop density does
+  not change. Exception: links inside running text and the footer.
+- **Settings layout:** one card per group of rows (`.set-card`), rows split by a
+  hairline. A setting with a picture of its own (the morning warm-up) gets its
+  own card above the group's rows.
+- **Morning warm-up day strip:** the commanded tank target across today. Morning
+  from the three settings (pending edits preview at once, labelled as such);
+  everything else from `/plan/fronts` `tank.windows`; band lane from
+  `tariff.windows`. Time without data stays blank: never a default drawn as if
+  it were live.
 - **Fixed overlays stay outside cards:** a transformed card is a containing block, so
   modals render as siblings of the card, not inside it.
 - **Focus:** 2px solid outline, 2px offset (global `:focus-visible`).
@@ -141,9 +154,15 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   changes (never from zero, never on an unchanged poll, never outside
   [previous, new]); the "O dia" curves draw in once and the now-line glides;
   battery sheen only while charging; tank ripple only while below target and
-  heating; sliding thumbs on the nav, house mode and Hoje/Amanhã.
-- **Live means live:** tracks (dimmed), sheen and ripple stop on stale Fox data
-  or when the cockpit poll has failed twice, and the "(há N min)" marker shows.
+  heating; sliding thumbs on the nav, house mode, Hoje/Amanhã and Animações.
+- **Settings and Insights:** the switch thumb travels; the active batch step
+  grows and the batch bar slides in and out (hidden, and out of the tab order,
+  once away); the edited-row marker grows in; the morning target and the
+  measured kWh tiles settle; the day strip's fills slide to a new target; the
+  energy bar draws in once; "ver mais" turns its chevron and the detail rises.
+- **Live means live:** tracks (dimmed), sheen and ripple stop on stale Fox data,
+  or when the cockpit poll has failed twice, or once with data 15 s old (a hung
+  request is aborted after 8 s), and the "(há N min)" marker shows.
 - **Not moved:** money (an in-between figure was never measured).
 - **Only `transform`, `opacity`, `background-position`** (plus the one-off
   `clip-path` draw-in). No per-frame Preact re-render: a tween writes one text
@@ -152,8 +171,9 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
 - **Reduce motion:** `lib/motion.ts` is the single gate (`hem.motion`: default
   `auto` follows the OS `prefers-reduced-motion` and reacts to its changes; an
   explicit `on` / `off` wins). Under it every CSS animation and transition
-  collapses (delays too) and script motion jumps to the end state. There is no
-  on-screen switch yet (planned for Settings, story B).
+  collapses (delays too) and script motion jumps to the end state. The switch is
+  Settings > "Animações" (Ligadas / Auto / Desligadas): it is stored on the
+  device, applies at once and never goes through the batch bar.
 - **Rule:** durations come from the token scale.
 
 ## Effects
@@ -203,6 +223,7 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
 | 2026-11-01 | Home v3 (epic #897, owner-approved): Home may carry ONE hand-rolled SVG chart ("O dia": Hoje/Amanhã, sol, bateria %, consumo) with the BandStrip table turned into Tarifa / Aquecer / Água lanes under it; "Agora" becomes flow pills (entra / vai para); MoneyCard keeps only the money | Owner wants the day readable at a glance. Chart stays lib-free so the ~0.2 s budget holds |
 | 2026-11-01 | 2026-10-29 exception retired: v3 BatteryCard shows state words; battery kW only in the Agora pills (#907) | Every number once again |
 | 2026-11-01 | Home may carry per-device admin controls (Aquecimento meta/feedback, Água banho extra), always simulate → confirm, admin only — epic #897 | The owner acts on a device from the card that shows it; every write still goes through simulate → confirm → apply and never renders for the viewer |
+| 2026-12-31 | Story #964: Settings and Insights on the v4 foundation; comfort meter draws the plan's exact band with the 0.3 °C tolerance as a fainter edge; `--on-ok` / `--on-warn` tokens | What is drawn matches what is said; state fills were under 4.5:1 with white text |
 | 2026-12-31 | Owner decision (epic #962, story #963): Geist + Geist Mono self-hosted (replaces the system-font rule of 2026-06-17); neutral graphite surfaces; motion with meaning on Home (flow tracks, settling numbers, gauges, sliding thumbs). React Bits was the visual reference only: its licence forbids redistribution, so every effect is original code | The web app needed a real step up in its interface |
 
 ## Gap status (2026-07-02 re-audit — was "Open Gaps", 2026-06-16)

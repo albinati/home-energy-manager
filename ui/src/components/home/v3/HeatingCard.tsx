@@ -70,7 +70,8 @@ export function HeatingCard({ now, fronts, onChanged }: {
       {meter && band?.floor != null && (
         <div>
           <div class="hv3-meter" role="img"
-               aria-label={`Faixa de conforto ${band.ceil != null ? `de ${num(band.floor)} a ${num(band.ceil)} °C` : `a partir de ${num(band.floor)} °C`}`}>
+               aria-label={`Faixa de conforto ${band.ceil != null ? `de ${num(band.floor)} a ${num(band.ceil)} °C` : `a partir de ${num(band.floor)} °C`} (tolerância de ${COMFORT_TOL_C.toFixed(1).replace(".", ",")} °C)`}>
+            <span class="hv3-meter-tol" style={{ left: `${meter.tolStart}%`, width: `${meter.tolEnd - meter.tolStart}%` }} />
             <span class="hv3-meter-band" style={{ left: `${meter.bandStart}%`, width: `${meter.bandEnd - meter.bandStart}%` }} />
             <span class="hv3-meter-now" style={{ transform: `translateX(${meter.pos}%)` }}><i /></span>
           </div>

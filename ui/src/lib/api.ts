@@ -112,7 +112,7 @@ export async function getJson<T>(path: string, init?: FetchInit): Promise<T> {
       // Clear only if this is still the tracked promise (avoid evicting a
       // newer in-flight request that replaced ours).
       if (_inflightGets.get(path) === p) _inflightGets.delete(path);
-    });
+    }).catch(() => {}); // the caller gets the rejection from `p`; not twice
   }
   return p;
 }

@@ -1,4 +1,5 @@
-import { postJson, getJson, hemFetch } from "./api";
+import { POLL_TIMEOUT_MS } from "./conn.ts";
+import { postJson, getJson, hemFetch } from "./api.ts";
 import type { RecommendationsResponse } from "./recTypes";
 import type {
   CosyScorecardResponse,
@@ -24,7 +25,9 @@ import type {
 
 /* ----- Real-time / cockpit ----- */
 
-export const getCockpitNow = () => getJson<CockpitNow>("/cockpit/now");
+// The timeout turns a hung request into a failed poll, so the motion pauses.
+export const getCockpitNow = () =>
+  getJson<CockpitNow>("/cockpit/now", { signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
 export const getDaikinQuota = () => getJson<ApiQuotaResponse>("/daikin/quota");
 export const getFoxQuota = () => getJson<ApiQuotaResponse>("/foxess/quota");
 

@@ -1,6 +1,6 @@
 import { reducedMotion } from "../../lib/motion";
 
-const CARDS = ".hs-card, .hs-tile, .hv3-batt";
+const CARDS = ".hs-card, .hs-tile, .hv3-batt, .set-card, .is-tile, .is-row";
 
 /** Pointer-follow highlight: ONE delegated listener that writes --mx/--my on the
  *  card under the pointer. No component re-renders. Off for touch and under

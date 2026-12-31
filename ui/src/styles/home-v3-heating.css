@@ -10,6 +10,8 @@
 /* comfort-band meter: the band comes from the plan's own floor / ceiling */
 .hv3-meter { position: relative; overflow-x: clip; overflow-clip-margin: 2px; height: 10px; border-radius: var(--radius-pill); background: var(--bg-card-3); }
 .hv3-meter-band { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ok) 45%, transparent); }
+/* what the comfort word still forgives (COMFORT_TOL_C), outside the plan's band */
+.hv3-meter-tol { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ok) 18%, transparent); }
 .hv3-meter-now { position: absolute; inset: 0; transition: transform var(--dur-slow) var(--ease-entrance); }
 .hv3-meter-now i { position: absolute; left: -2px; top: -4px; bottom: -4px; width: 4px; border-radius: 2px; background: var(--text); }
 .hv3-meter-scale { display: flex; justify-content: space-between; margin-top: var(--space-1); font-size: var(--font-2xs); color: var(--text-mute); }

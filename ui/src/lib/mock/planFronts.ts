@@ -65,7 +65,12 @@ export const MOCK_PLAN_FRONTS: PlanFrontsResponse = {
     tank_now_c: 42.8, target_now_c: 45, power_on: true, telemetry_at_utc: utc("14:28"),
     model: { source: "measured_indoor", ua_w_per_k: 3.2, ambient_c: 21.4, tau_hours: 62, coast_measured_c_per_h: 0.37, coast_model_c_per_h: 0.3, coast_ratio: 1.23 },
     decision: { arm: "boost", warmup_hour: 13, setback_hour: 16, warmup_target_c: 47, peak_entry_hour: 16, cost_hold_p: 41.2, cost_boost_p: 36.8 },
+    // as the server sends a day with the morning warm-up on (#960): yesterday's
+    // setback, the morning row, the setback again, then today's cycle
     windows: [
+      { kind: "setback", ...win("00:00", "04:00"), tank_target_c: 37 },
+      { kind: "warmup", ...win("04:00", "07:00"), tank_target_c: 47 },
+      { kind: "setback", ...win("07:00", "13:00"), tank_target_c: 37 },
       { kind: "warmup", ...win("13:00", "16:00"), tank_target_c: 47 },
       { kind: "setback", ...win("16:00", "24:00"), tank_target_c: 37 },
     ],

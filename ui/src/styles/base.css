@@ -47,17 +47,21 @@ a:hover {
 /* ── cards: pointer-follow highlight + hover shadow (#963) ────────────────────────
  * --mx/--my are written by components/motion/spotlight.ts (one delegated
  * listener, no re-render). */
-:is(.hs-card, .hs-tile, .hv3-batt) {
+:is(.hs-card, .hs-tile, .hv3-batt, .set-card, .is-tile, .is-row) {
   box-shadow: var(--shadow-card);
   transition: box-shadow var(--dur-med);
   animation: card-rise var(--dur-enter) var(--ease-entrance) backwards;
 }
-:is(.hs-card, .hs-tile, .hv3-batt)[data-spot] {
+:is(.hs-card, .hs-tile, .hv3-batt, .set-card, .is-tile, .is-row)[data-spot] {
   background-image: radial-gradient(18rem circle at var(--mx) var(--my), var(--spot), transparent 70%);
 }
 @media (hover: hover) {
-  :is(.hs-card, .hs-tile, .hv3-batt):hover { box-shadow: var(--shadow-card-lift); }
+  :is(.hs-card, .hs-tile, .hv3-batt, .set-card, .is-tile, .is-row):hover { box-shadow: var(--shadow-card-lift); }
 }
+/* Settings and Insights stagger the same way (#964) */
+:is(.is-tiles, .is-list) > :nth-child(2) { animation-delay: var(--stagger-step); }
+:is(.is-tiles, .is-list) > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+:is(.is-tiles, .is-list) > :nth-child(n+4) { animation-delay: calc(var(--stagger-step) * 3); }
 /* no translate on hover: a card that moves away from a resting pointer jitters */
 /* transform only: nothing is ever hidden while it waits its turn */
 @keyframes card-rise { from { transform: translateY(var(--space-3)); } }
@@ -166,6 +170,7 @@ code, pre {
 /* Reduce-motion is driven by the `.hem-reduce-motion` html class (set from the
    in-app motion preference, default "auto" = follow the OS) — NOT the raw media
    query — so an explicit "on" can win. See src/lib/motion.ts. */
+:root.hem-reduce-motion,
 :root.hem-reduce-motion *,
 :root.hem-reduce-motion *::before,
 :root.hem-reduce-motion *::after {
@@ -211,6 +216,21 @@ code, pre {
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
+  /* brand mark, nav links and the Settings / Insights text controls (#964) */
+  .brand, .topnav .nav-link, .toggle, .is-more-btn, .set-link, .set-step-btn, .setting-field-revert, .modal-close, .motion-seg button, .is-apply, .load-pattern-toggle button, .ih-win, .toast-close { position: relative; }
+  .brand::after, .topnav .nav-link::after, .toggle::after, .is-more-btn::after, .set-link::after, .set-step-btn::after,
+  .setting-field-revert::after, .modal-close::after, .motion-seg button::after, .is-apply::after,
+  .load-pattern-toggle button::after, .ih-win::after, .toast-close::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .input:not([type="range"]), .settings-search { min-height: 44px; }
+  .settings-advanced > summary, .settings-adv-group > summary { min-height: 44px; }
   /* wrapped rows need room so one halo does not eat the next */
   .hv3-line { row-gap: var(--space-4); }
 }
