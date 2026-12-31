@@ -1983,6 +1983,35 @@ def upsert_action(
             conn.close()
 
 
+def set_action_window(action_id: int, *, end_time: str, params: dict[str, Any]) -> None:
+    """Re-bound an existing row without touching its status (#960: a setback row
+    that already fired must still end where the morning warm-up starts)."""
+    with _lock:
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE action_schedule SET end_time = ?, params = ? WHERE id = ?",
+                (end_time, json.dumps(params or {}), action_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def delete_pending_action(action_id: int) -> None:
+    """Drop one still-pending row (never one that already fired)."""
+    with _lock:
+        conn = get_connection()
+        try:
+            conn.execute(
+                "DELETE FROM action_schedule WHERE id = ? AND status = 'pending'",
+                (action_id,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+
 def update_action_restore_link(action_id: int, restore_id: int) -> None:
     with _lock:
         conn = get_connection()

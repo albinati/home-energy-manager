@@ -445,6 +445,10 @@ def replay_run(
             # guess: the sim must skip the same warm-tank top-ups the real
             # firmware skips, or the incumbent's cost is overestimated.
             hysteresis_c=resolve_reheat_differential_c(),
+            extra_windows=dhw_policy.morning_windows_for_slots(
+                slot_starts_utc,
+                (config.OPTIMIZATION_PRESET or "normal").strip().lower(),
+            ),
         )
 
     skipped_keys: list[str] = []

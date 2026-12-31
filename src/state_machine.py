@@ -775,7 +775,10 @@ def _scheduled_tank_state(
     leg entirely. ``(None, "none")`` → no covering row; legacy NORMAL_C
     fallback applies.
     """
-    kinds = {"tank_warmup", "tank_setback", "tank_negative_boost", db.USER_BOOST_ACTION_TYPE}
+    kinds = {
+        "tank_warmup", "tank_setback", "tank_negative_boost",
+        dhw_policy.MORNING_WARMUP_ACTION, db.USER_BOOST_ACTION_TYPE,
+    }
     best: dict[str, Any] | None = None
     best_boost = False
     best_start: datetime | None = None
@@ -2421,6 +2424,20 @@ def _check_tank_target_divergence(
         logger.debug("tank-target divergence notify failed (non-fatal): %s", _exc)
 
 
+def _morning_warmup_running(actions: list[dict[str, Any]], now_utc: datetime) -> bool:
+    for act in actions:
+        if act.get("action_type") != dhw_policy.MORNING_WARMUP_ACTION:
+            continue
+        if act.get("status") == "failed" or act.get("overridden_by_user_at"):
+            continue
+        try:
+            if _parse_utc(act["start_time"]) <= now_utc < _parse_utc(act["end_time"]):
+                return True
+        except (ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
 def _check_morning_tank_cold(
     actions: list[dict[str, Any]],
     dev: Any,
@@ -2460,6 +2477,11 @@ def _check_morning_tank_cold(
     except Exception:  # noqa: BLE001
         tz = UTC
     now_local = now_utc.astimezone(tz)
+    # #960 — a tank a morning-warmup row is heating right now is not a cold tank
+    # yet. Never quiet in the check's last hour, so a long window cannot mute it.
+    last_hour = int(config.MORNING_TANK_COLD_CHECK_END_HOUR_UTC) - 1
+    if now_utc.hour < last_hour and _morning_warmup_running(actions, now_utc):
+        return
     warning_key = f"morning_tank_cold_{now_local.date().isoformat()}"
     try:
         if db.is_warning_acknowledged(warning_key):
@@ -2532,7 +2554,7 @@ def _check_morning_tank_cold(
     next_warmup_local: str | None = None
     best: datetime | None = None
     for act in actions:
-        if act.get("action_type") != "tank_warmup":
+        if act.get("action_type") not in ("tank_warmup", dhw_policy.MORNING_WARMUP_ACTION):
             continue
         try:
             start = _parse_utc(act["start_time"])

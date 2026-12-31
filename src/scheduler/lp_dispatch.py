@@ -2506,6 +2506,9 @@ def _write_daikin_from_lp_plan_impl(
         else:
             clear_start = clear_floor_iso
             clear_end = clear_ceiling_iso
+        # #960 — one "as of" for the whole dispatch, read BEFORE the clear: a row
+        # deleted here must not be judged already-past a moment later.
+        dispatch_now = datetime.now(_UTC_T)
         db.clear_actions_in_range(clear_start, clear_end, device="daikin")
 
         rows_total = 0
@@ -2541,6 +2544,7 @@ def _write_daikin_from_lp_plan_impl(
                     target_date_local=day,
                     agile_rates=agile,
                     clear_existing=False,  # already cleared widely above
+                    now_utc=dispatch_now,
                 )
                 rows_total += n
             except Exception as e:
@@ -2557,9 +2561,18 @@ def _write_daikin_from_lp_plan_impl(
         # the one row rather than accumulate a fresh one per advancing clip).
         # ``as_of`` only drops windows that have fully ended. No-op when no live
         # negative window.
-        now_local_t = datetime.now(tz_local_local)
-        if now_local_t.hour < warmup_hour:
-            live_anchor = now_local_t.date() - timedelta(days=1)
+        # #960 — the same call re-emits the live cycle's morning warmup + the
+        # setback after it (the wide clear above just dropped them), and syncs
+        # its fired setback row when the morning warmup was switched on/off.
+        now_local_t = dispatch_now.astimezone(tz_local_local)
+        # #960 — late evening: the current slot is already tomorrow's, so the
+        # loop above skipped TODAY's cycle while the clear dropped its rows.
+        plan_is_tomorrow = (
+            anchor > now_local_t.date() and float(config.DHW_MORNING_WARMUP_TARGET_C) > 0
+        )
+        early = now_local_t.hour < warmup_hour
+        if early or plan_is_tomorrow:
+            live_anchor = now_local_t.date() - timedelta(days=1 if early else 0)
             live_start_local = datetime(
                 live_anchor.year, live_anchor.month, live_anchor.day,
                 warmup_hour, 0, tzinfo=tz_local_local,
@@ -2580,11 +2593,13 @@ def _write_daikin_from_lp_plan_impl(
                     target_date_local=live_anchor,
                     agile_rates=agile_live,
                     clear_existing=False,  # cleared widely above
-                    boosts_only_as_of=datetime.now(_UTC_T),
+                    boosts_only_as_of=dispatch_now,
+                    now_utc=dispatch_now,
                     # File under TODAY's plan_date — the heartbeat reconciler
                     # selects rows by today_local; a yesterday-anchored boost
                     # stamped with yesterday's date would never fire.
-                    plan_date_override=now_local_t.date().isoformat(),
+                    plan_date_override=now_local_t.date().isoformat() if early else None,
+                    file_by_start_date=not early,
                 )
             except Exception as e:
                 logger.warning("dhw_policy: live-cycle boost recovery failed: %s", e)

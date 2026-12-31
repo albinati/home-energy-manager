@@ -734,6 +734,42 @@ SCHEMA: dict[str, SettingSpec] = {
             "be > DHW_WARMUP_START_HOUR_LOCAL."
         ),
     ),
+    # --- Optional morning warm-up row (#960), normal mode only ---------------
+    "DHW_MORNING_WARMUP_TARGET_C": SettingSpec(
+        key="DHW_MORNING_WARMUP_TARGET_C",
+        type_name="float",
+        env_default=_float_env("DHW_MORNING_WARMUP_TARGET_C", "0"),
+        # No max_value on purpose: "0 or 40..50" is enforced by the custom
+        # validator, and a min+max pair would render as a slider with a 0..40
+        # dead zone in the web app.
+        min_value=0.0,
+        description=(
+            "Morning tank warm-up target (°C). 0 = off (default), otherwise "
+            "40..50 (50 = heat-pump cliff). Plain command: "
+            "no Powerful, no dead-band lift, so a tank already within the reheat "
+            "differential of the target is left alone (#960)."
+        ),
+    ),
+    "DHW_MORNING_WARMUP_START_HOUR_LOCAL": SettingSpec(
+        key="DHW_MORNING_WARMUP_START_HOUR_LOCAL",
+        type_name="int",
+        env_default=_int_env("DHW_MORNING_WARMUP_START_HOUR_LOCAL", "4"),
+        min_value=0,
+        max_value=11,
+        description=(
+            "LOCAL hour the morning warm-up starts (#960). Must be < its end hour "
+            "(rejected otherwise). No morning row unless the end hour is also before "
+            "the day's warm-up hour."
+        ),
+    ),
+    "DHW_MORNING_WARMUP_END_HOUR_LOCAL": SettingSpec(
+        key="DHW_MORNING_WARMUP_END_HOUR_LOCAL",
+        type_name="int",
+        env_default=_int_env("DHW_MORNING_WARMUP_END_HOUR_LOCAL", "7"),
+        min_value=1,
+        max_value=12,
+        description="LOCAL hour the morning warm-up ends and the setback resumes (#960).",
+    ),
     "DHW_TANK_USABLE_FRACTION": SettingSpec(
         key="DHW_TANK_USABLE_FRACTION",
         type_name="float",
@@ -1472,7 +1508,16 @@ def _validate_vacation_return_at(v: Any) -> None:
         ) from e
 
 
+def _validate_morning_warmup_target(v: Any) -> None:
+    f = float(v)
+    if not (f == 0 or 40.0 <= f <= 50.0):
+        raise SettingValidationError(
+            f"DHW_MORNING_WARMUP_TARGET_C: {v!r} must be 0 (off) or between 40 and 50"
+        )
+
+
 _CUSTOM_VALIDATORS: dict[str, Callable[[Any], None]] = {
+    "DHW_MORNING_WARMUP_TARGET_C": _validate_morning_warmup_target,
     "INDOOR_COMFORT_AGGREGATE": _validate_comfort_aggregate,
     "VACATION_RETURN_AT": _validate_vacation_return_at,
 }
@@ -1616,6 +1661,18 @@ def set_setting(key: str, value: Any, *, actor: str = "api") -> Any:
         raise SettingValidationError(f"unknown runtime setting: {key!r}")
 
     canonical = _validate(spec, value)
+    if key == "DHW_MORNING_WARMUP_START_HOUR_LOCAL":
+        end = int(get_setting("DHW_MORNING_WARMUP_END_HOUR_LOCAL"))
+        if int(canonical) >= end:
+            raise SettingValidationError(
+                f"{key} ({canonical}) must be before DHW_MORNING_WARMUP_END_HOUR_LOCAL ({end})"
+            )
+    if key == "DHW_MORNING_WARMUP_END_HOUR_LOCAL":
+        start = int(get_setting("DHW_MORNING_WARMUP_START_HOUR_LOCAL"))
+        if int(canonical) <= start:
+            raise SettingValidationError(
+                f"{key} ({canonical}) must be after DHW_MORNING_WARMUP_START_HOUR_LOCAL ({start})"
+            )
     if key == "LP_W3_CEILING_C":
         sp = float(get_setting("INDOOR_SETPOINT_C"))
         if float(canonical) < sp + 0.5 - 1e-9:
@@ -1660,6 +1717,25 @@ def set_setting(key: str, value: Any, *, actor: str = "api") -> Any:
     )
     _notify_ledger(key, prev, canonical, actor)
     return canonical
+
+
+def order_paired_changes(changes: dict[str, Any]) -> dict[str, Any]:
+    """Order a batch so cross-checked keys never pass through an invalid state.
+
+    ``set_setting`` checks each key against the other's CURRENT value, so moving
+    the morning window 04-07 -> 08-10 must write the end first (and the reverse
+    move the start first). Anything unparsable is left for ``set_setting``.
+    """
+    start_k = "DHW_MORNING_WARMUP_START_HOUR_LOCAL"
+    end_k = "DHW_MORNING_WARMUP_END_HOUR_LOCAL"
+    if start_k not in changes or end_k not in changes:
+        return changes
+    try:
+        end_first = int(get_setting(start_k)) < int(changes[end_k])
+    except (TypeError, ValueError):
+        return changes
+    first = end_k if end_first else start_k
+    return {first: changes[first], **{k: v for k, v in changes.items() if k != first}}
 
 
 def delete_setting(key: str, *, actor: str = "api") -> bool:

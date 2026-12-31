@@ -236,6 +236,7 @@ def test_w3_winter_negative_price_still_emits_boost():
     outgoing = [{"valid_from": neg_slot_utc, "value_inc_vat": -8.0}]
     rows = dhw_policy.generate_daily_tank_schedule(
         schedule_day, agile_rates=outgoing, mode="normal",
+        allow_past=True,  # fixed anchor date: independent of the wall clock
     )
     boost = [r for r in rows if r["action_type"] == "tank_negative_boost"]
     assert len(boost) == 1

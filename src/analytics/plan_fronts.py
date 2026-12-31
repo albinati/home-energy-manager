@@ -304,7 +304,7 @@ def battery_section(day: date, windows: list[Any], now_utc: datetime, tz: ZoneIn
 
 # ----------------------------------------------------------------------- tank
 _TANK_KIND = {
-    "tank_warmup": "warmup", "tank_setback": "setback",
+    "tank_warmup": "warmup", "tank_morning_warmup": "warmup", "tank_setback": "setback",
     "tank_negative_boost": "boost", "legionella_cycle": "legionella",
 }
 
@@ -396,8 +396,20 @@ def predicted_shower_tank(sw: Any, day: date, preset: str, params: Any, tz: Zone
             hours += 24.0
         if params is None:
             return fallback
-        return {"predicted_tank_c": _r(coast_prediction(t0, hours, params, setback_c), 1),
-                "predicted_basis": "coast_from_warmup_target"}
+        predicted = coast_prediction(t0, hours, params, setback_c)
+        basis = "coast_from_warmup_target"
+        if mode == "normal" and not evening:
+            from ..dhw.params import resolve_reheat_differential_c
+
+            # #960 — after the morning warmup the tank is at least target minus
+            # the reheat differential (below that the firmware would have lifted).
+            morning = dhw_policy.morning_window_utc(day)
+            if morning and morning[1].astimezone(tz).hour <= float(sw.start_hour):
+                floor = (float(config.DHW_MORNING_WARMUP_TARGET_C)
+                         - resolve_reheat_differential_c())
+                if floor > predicted:
+                    predicted, basis = floor, "morning_warmup"
+        return {"predicted_tank_c": _r(predicted, 1), "predicted_basis": basis}
     except Exception:  # noqa: BLE001
         logger.debug("plan_fronts: coast prediction failed", exc_info=True)
         return fallback

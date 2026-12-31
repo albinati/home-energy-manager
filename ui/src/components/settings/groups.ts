@@ -45,6 +45,9 @@ export const VISIBLE_GROUPS: GroupSpec[] = [
       "DHW_SHOWER_COMFORT_C",
       "DHW_SHOWER_EVENING_START_HOUR",
       "DHW_SHOWER_EVENING_END_HOUR",
+      "DHW_MORNING_WARMUP_TARGET_C",
+      "DHW_MORNING_WARMUP_START_HOUR_LOCAL",
+      "DHW_MORNING_WARMUP_END_HOUR_LOCAL",
       "DHW_MORNING_RESERVE_C",
       "DHW_MORNING_RESERVE_START_HOUR",
       "DHW_MORNING_RESERVE_END_HOUR",
@@ -228,11 +231,14 @@ export const PLAIN_COPY: Record<string, PlainCopy> = {
   DHW_TEMP_NORMAL_C: { label: "Temperatura normal do tanque", hint: "Meta do dia a dia, suficiente para os banhos." },
   DHW_TEMP_COMFORT_C: { label: "Meta do tanque quando aquece com energia barata (piso ao aquecer)", hint: "Quando o sistema decide aquecer a água, ela sobe pelo menos até aqui." },
   DHW_SHOWER_COMFORT_C: { label: "Temperatura mínima para o banho da noite", hint: "O tanque deve estar pelo menos assim quente no início dos banhos da noite." },
-  DHW_MORNING_RESERVE_C: { label: "Temperatura mínima para o banho da manhã", hint: "O tanque deve estar pelo menos assim quente na reserva da manhã." },
+  DHW_MORNING_RESERVE_C: { label: "Mínimo aceitável de manhã", hint: "Não agenda aquecimento de manhã (para isso, use “Água quente de manhã”). É o mínimo usado no aviso de tanque frio, na previsão dos banhos e para decidir se o aquecimento da tarde precisa de reforço." },
   DHW_SHOWER_EVENING_START_HOUR: { label: "Banhos da noite: começam às", hint: "Hora do dia (0–24) em que os banhos da noite começam." },
   DHW_SHOWER_EVENING_END_HOUR: { label: "Banhos da noite: terminam às", hint: "Hora do dia (0–24) em que os banhos da noite terminam." },
-  DHW_MORNING_RESERVE_START_HOUR: { label: "Banho da manhã: a partir das", hint: "Hora do dia (0–24) em que começa a reserva de água da manhã." },
-  DHW_MORNING_RESERVE_END_HOUR: { label: "Banho da manhã: até às", hint: "Hora do dia (0–24) em que acaba a reserva da manhã." },
+  DHW_MORNING_RESERVE_START_HOUR: { label: "Mínimo aceitável de manhã: a partir das", hint: "Início do período em que o mínimo acima é cobrado. Não agenda aquecimento." },
+  DHW_MORNING_RESERVE_END_HOUR: { label: "Mínimo aceitável de manhã: até às", hint: "Fim do período em que o mínimo acima é cobrado. Não agenda aquecimento." },
+  DHW_MORNING_WARMUP_TARGET_C: { label: "Água quente de manhã", hint: "Aquece o tanque de madrugada para os banhos da manhã. 0 = desligado; ligado, de 40 a 50. O tanque pode amanhecer até uns 6 °C abaixo da meta, porque a bomba só volta a aquecer quando a diferença passa disso: com 47, entre uns 41 e 47 °C. Vale a partir do próximo replanejamento; se o aquecimento da manhã já começou, a nova meta só vale no dia seguinte." },
+  DHW_MORNING_WARMUP_START_HOUR_LOCAL: { label: "Aquecer de manhã: a partir das", hint: "Hora do dia em que o aquecimento da madrugada começa. O padrão, das 4h às 7h, é a faixa barata do Cosy." },
+  DHW_MORNING_WARMUP_END_HOUR_LOCAL: { label: "Aquecer de manhã: até às", hint: "Hora do dia em que o tanque volta à temperatura de economia. Precisa ser depois do início. O padrão, das 4h às 7h, é a faixa barata do Cosy." },
   OCTOPUS_BILLING_CYCLE_DAY: { label: "Dia do ciclo de fatura da Octopus", hint: "Dia do mês em que começa cada ciclo da conta (1–28)." },
 };
 
@@ -500,5 +506,7 @@ export function parseApiError(body: string | undefined, fallback: string): ApiEr
 
 export function friendlyError(msg: string): string {
   if (/VACATION_RETURN_AT/.test(msg) && /requir/i.test(msg)) return "Férias exige data de volta (defina na Casa).";
+  if (/^DHW_MORNING_WARMUP_(START|END)_HOUR_LOCAL .* must be (before|after) /.test(msg)) return "O início precisa ser antes do fim.";
+  if (/^DHW_MORNING_WARMUP_TARGET_C: .* must be 0/.test(msg)) return "Use 0 (desligado) ou de 40 a 50 °C.";
   return msg;
 }
