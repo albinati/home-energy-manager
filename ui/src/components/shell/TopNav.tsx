@@ -4,6 +4,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { AdminButton } from "./AdminButton";
 import { PeriodNavigator } from "./PeriodNavigator";
 import { Icon } from "../common/Icon";
+import { useThumb } from "../motion/useThumb";
 import { role } from "../../lib/auth";
 import { plannerTz } from "../../lib/plannerTz";
 
@@ -33,6 +34,8 @@ function Clock() {
 export function TopNav() {
   const [path] = useLocation();
   const isAdmin = role.value === "admin";
+  const tabs = useThumb<HTMLElement>();
+  const on = (p: string) => ({ class: `nav-link nav-link--text${path === p ? " active" : ""}`, "data-active": path === p ? true : undefined });
   return (
     <header class="topnav">
       <div class="topnav-inner">
@@ -40,13 +43,13 @@ export function TopNav() {
           <span class="brand-mark">H</span>
           <span class="brand-name">HEM</span>
         </Link>
-        <nav class="topnav-tabs" aria-label="Primary">
-          <Link href="/" class={`nav-link nav-link--text${path === "/" ? " active" : ""}`}>Casa</Link>
-          <Link href="/insights" title="Insights" class={`nav-link nav-link--text${path === "/insights" ? " active" : ""}`}>
+        <nav class="topnav-tabs thumbed" ref={tabs} aria-label="Primary">
+          <Link href="/" {...on("/")}>Casa</Link>
+          <Link href="/insights" title="Insights" {...on("/insights")}>
             Insights
           </Link>
           {isAdmin && (
-            <Link href="/settings" title="Ajustes" aria-label="Ajustes" class={`nav-link nav-link--text${path === "/settings" ? " active" : ""}`}>
+            <Link href="/settings" title="Ajustes" aria-label="Ajustes" {...on("/settings")}>
               <Icon name="settings" size={14} /><span class="nav-label">Ajustes</span>
             </Link>
           )}

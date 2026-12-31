@@ -9,9 +9,12 @@ import { toast } from "../../../lib/toast";
 import { role } from "../../../lib/auth";
 import type { ActionDiffResponse, CockpitNow, PlanFrontsResponse } from "../../../lib/types";
 import { Icon } from "../../common/Icon";
+import { Settle } from "../../motion/Settle";
 import { aguaTile, holidayFlags } from "../simple/logic.ts";
-import { barPct, waterHead, afterRow, legionellaRow, boostView, confirmCopyFromDiff, hhmm } from "./water.ts";
+import { BAR_MIN_C, BAR_MAX_C, barPct, waterHead, afterRow, legionellaRow, boostView, confirmCopyFromDiff, hhmm } from "./water.ts";
 import "../../../styles/home-v3-water.css";
+
+const degText = (v: number) => String(Math.round(v));
 
 const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).get("mock") === "1";
 
@@ -19,7 +22,7 @@ const isSimIdError = (e: unknown): boolean =>
   e instanceof HemApiError && (e.status === 409 || e.status === 410) &&
   /Simulation(Expired|IdRequired|IdMismatch)/.test(e.body || "");
 
-// Home v3 "Água quente" (#901): tank now, bar with the target marker, three
+// Home v3 "Água quente" (#901): tank now, a tank gauge with the target marker, three
 // rows (next shower, next step, next legionella) and, for the admin, "Banho
 // extra hoje" (simulate -> confirm -> apply, with undo). Every value is read
 // from /cockpit/now, /plan/fronts or /dhw/boost; a row without data is dropped.
@@ -108,21 +111,25 @@ export function WaterCard({ now, fronts, nowMs, tz, boost, onChanged }: {
   return (
     <section class="hs-tile hw" aria-label="Água quente">
       <h2 class="hs-eyebrow"><Icon name="droplet" size={14} />Água quente</h2>
-      <div class="hw-head">
-        <div class="hs-big">
-          <span class="hs-num">{tankNow != null ? String(Math.round(tankNow)) : "—"}</span>
-          {tankNow != null && <span class="hs-unit">°C</span>}
+      <div class="hw-top">
+        <div class="hw-head">
+          <div class="hs-big">
+            <Settle class="hs-num" value={tankNow} format={degText} />
+            {tankNow != null && <span class="hs-unit">°C</span>}
+          </div>
+          {head.text && <span class={`hw-state${head.state === "off" ? " hw-state--off" : ""}`}>{head.text}</span>}
         </div>
-        {head.text && <span class={`hw-state${head.state === "off" ? " hw-state--off" : ""}`}>{head.text}</span>}
-      </div>
-
-      <div>
-        <div class="hw-bar" role="img"
+        <div class="hw-gauge" role="img"
              aria-label={head.target != null ? "Temperatura do tanque, com a meta marcada" : "Temperatura do tanque"}>
-          {fill != null && <div class="hw-fill" style={{ width: `${fill}%` }} />}
-          {mark != null && <div class="hw-mark" style={{ left: `${mark}%` }} />}
+          <div class="hw-tank">
+            {fill != null && (
+              <div class={`hw-fill${head.state === "heating" || head.state === "boost" ? " is-heating" : ""}`}
+                   style={{ transform: `translateY(${100 - fill}%)` }} />
+            )}
+          </div>
+          {mark != null && <div class="hw-mark" style={{ bottom: `${mark}%` }} />}
+          <div class="hw-axis" aria-hidden="true"><span>{BAR_MAX_C} °C</span><span>{BAR_MIN_C} °C</span></div>
         </div>
-        <div class="hw-axis"><span>30 °C</span><span>60 °C</span></div>
       </div>
 
       <dl class="hw-rows">

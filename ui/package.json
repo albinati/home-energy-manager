@@ -8,9 +8,11 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "test": "node --experimental-strip-types --test src/components/home/simple/logic.test.mjs src/components/home/v3/batteryCard.test.mjs src/components/home/v3/dayChart.test.mjs src/components/home/v3/water.test.mjs src/components/insights/simple/logic.test.mjs src/components/insights/simple/review.test.mjs src/components/settings/groups.test.mjs src/components/home/v3/heatingLogic.test.mjs"
+    "test": "node --experimental-strip-types --test src/components/home/simple/logic.test.mjs src/components/home/v3/batteryCard.test.mjs src/components/home/v3/dayChart.test.mjs src/components/home/v3/water.test.mjs src/components/insights/simple/logic.test.mjs src/components/insights/simple/review.test.mjs src/components/settings/groups.test.mjs src/components/home/v3/heatingLogic.test.mjs src/components/motion/logic.test.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^6.0.2",
+    "@fontsource-variable/geist-mono": "^6.0.2",
     "@preact/signals": "^2.9.1",
     "@preact/signals-core": "^1.14.2",
     "echarts": "^5.5.1",

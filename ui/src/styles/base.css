@@ -8,45 +8,31 @@ html,
 body {
   margin: 0;
   padding: 0;
-  /* Redesign: a quiet top spotlight + a bottom vignette over a deep gradient
-   * (Apple/Tesla instrument-panel depth). Fixed so it doesn't scroll. */
-  background:
-    radial-gradient(1100px 620px at 50% -8%, #18202f 0%, rgba(24, 32, 47, 0) 58%),
-    radial-gradient(1400px 900px at 50% 120%, rgba(0, 0, 0, 0.5) 0%, transparent 60%),
-    linear-gradient(180deg, #0c0f17 0%, #07090e 100%);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
-  font: var(--font-md)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font: var(--font-md)/1.5 var(--font-sans);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-:root.theme-light body {
-  background:
-    radial-gradient(1100px 620px at 50% -8%, #ffffff 0%, rgba(255, 255, 255, 0) 60%),
-    linear-gradient(180deg, #eef0f4 0%, #f6f7f9 100%);
-  background-attachment: fixed;
-}
 
-/* Ambient body background — ONE faint near-neutral accent glow. Domain colours
- * (pv-yellow / batt-green) were removed from the wash: colour must mean
- * something, and spraying it into the ambient layer dilutes the meaning-only
- * rule. Just enough depth, no false signal. */
+/* One calm ambient layer: a neutral top glow drifting very slowly. Pure CSS,
+ * transform only; domain colours never go in the wash. */
 body::before {
   content: "";
   position: fixed;
-  inset: 0;
+  inset: -10% -10% auto;
+  height: 80vh;
   pointer-events: none;
   z-index: 0;
-  background: radial-gradient(1200px 800px at 75% -10%, rgba(59, 130, 246, 0.05), transparent 60%);
-  animation: body-bg-drift 60s ease-in-out infinite alternate;
-}
-:root.theme-light body::before {
-  background: radial-gradient(1200px 800px at 75% -10%, rgba(37, 99, 235, 0.035), transparent 60%);
+  background:
+    radial-gradient(60% 55% at 30% 10%, var(--ambient), transparent 70%),
+    radial-gradient(45% 50% at 75% 0%, var(--ambient), transparent 70%);
+  animation: body-bg-drift var(--dur-ambient) ease-in-out infinite alternate;
 }
 @keyframes body-bg-drift {
-  0%   { transform: translate(0, 0); }
-  100% { transform: translate(-2%, 3%); }
+  0%   { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-4%, 3%, 0); }
 }
 body > * { position: relative; z-index: 1; }
 
@@ -57,6 +43,53 @@ a {
 a:hover {
   text-decoration: underline;
 }
+
+/* ── cards: pointer-follow highlight + lift (#963) ────────────────────────
+ * --mx/--my are written by components/motion/spotlight.ts (one delegated
+ * listener, no re-render). */
+:is(.hs-card, .hs-tile, .hv3-batt) {
+  box-shadow: var(--shadow-card);
+  transition: transform var(--dur-med) var(--ease-entrance), box-shadow var(--dur-med);
+  animation: card-rise var(--dur-enter) var(--ease-entrance) backwards;
+}
+:is(.hs-card, .hs-tile, .hv3-batt)[data-spot] {
+  background-image: radial-gradient(18rem circle at var(--mx) var(--my), var(--spot), transparent 70%);
+}
+@media (hover: hover) {
+  :is(.hs-card, .hs-tile, .hv3-batt):hover { transform: translateY(-2px); box-shadow: var(--shadow-card-lift); }
+}
+/* transform only: nothing is ever hidden while it waits its turn */
+@keyframes card-rise { from { transform: translateY(var(--space-3)); } }
+:is(.hs, .hv3-cards) > :nth-child(2) { animation-delay: var(--stagger-step); }
+:is(.hs, .hv3-cards) > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+:is(.hs, .hv3-cards) > :nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+:is(.hs, .hv3-cards) > :nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+:is(.hs, .hv3-cards) > :nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+
+/* press */
+button:not(:disabled):active,
+.btn:not(:disabled):active { transform: scale(0.97); transition: transform var(--dur-press); }
+
+/* ── sliding thumb (components/motion/useThumb.ts) ────────────────────────
+ * The container gets data-thumb once measured; until then the active item
+ * keeps its own background, so nothing depends on script to be readable. */
+.thumbed { position: relative; isolation: isolate; }
+.thumbed::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--thumb-w, 0);
+  height: var(--thumb-h, 0);
+  transform: translate(var(--thumb-x, 0), var(--thumb-y, 0));
+  border-radius: inherit;
+  background: var(--bg-card-3);
+  z-index: -1;
+  opacity: 0;
+}
+.thumbed[data-thumb]::before { opacity: 1; }
+.thumbed[data-thumb="move"]::before { transition: transform var(--dur-med) var(--ease-lock), width var(--dur-med) var(--ease-entrance); }
+.thumbed[data-thumb] > [data-active] { background-color: transparent; }
 
 button {
   font: inherit;
@@ -92,7 +125,7 @@ h3 { font-size: var(--font-lg); }
 p { margin: 0; }
 
 code, pre {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.9em;
 }
 
@@ -127,9 +160,9 @@ code, pre {
 }
 
 /* Reduced motion — disable all entrance/ambient/loop motion; final state is
- * instant. Number tweens snap via useAnimatedNumber's own guard. Power-flow
- * particles freeze into static proportional lines (handled in PowerFlow).
- * Hover lift is kept but capped to 1px (non-vestibular, aids affordance). */
+ * instant. Number tweens snap (components/motion/Settle.tsx) and the card
+ * highlight stops following (spotlight.ts). Hover lift is kept but capped to
+ * 1px (non-vestibular, aids affordance). */
 /* Reduce-motion is driven by the `.hem-reduce-motion` html class (set from the
    in-app motion preference, default ON) — NOT the raw OS media query — so the
    override can win. See src/lib/motion.ts. */
@@ -137,13 +170,17 @@ code, pre {
 :root.hem-reduce-motion *::before,
 :root.hem-reduce-motion *::after {
   animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
   scroll-behavior: auto !important;
 }
 :root.hem-reduce-motion .widget { animation: none !important; opacity: 1 !important; transform: none !important; }
 :root.hem-reduce-motion .widget:hover { transform: translateY(-1px); }
 :root.hem-reduce-motion body::before { animation: none !important; }
+:root.hem-reduce-motion :is(.hs-card, .hs-tile, .hv3-batt):hover { transform: translateY(-1px); }
+:root.hem-reduce-motion :is(button, .btn):active { transform: none; }
 
 /* Touch targets (WCAG 2.5.5/2.5.8) — the compact chrome controls (28–32px
  * period arrows / Today / granularity pills, 32px icon buttons) keep their

@@ -1,11 +1,21 @@
 /* Home v3 - Água quente card (#901). Tokens only. */
-.hw-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-3); }
-.hw-state { font-size: var(--font-md); font-weight: 600; color: var(--thermal); }
+.hw-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.hw-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-3); min-width: 0; }
+.hw-state { font-size: var(--font-md); font-weight: 600; color: var(--thermal-text); }
 .hw-state--off { color: var(--text-dim); }
-.hw-bar { position: relative; height: 10px; margin-top: var(--space-4); border-radius: var(--radius-sm); background: var(--bg-card-3); }
-.hw-fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-sm); background: var(--thermal); }
-.hw-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); opacity: .6; }
-.hw-axis { display: flex; justify-content: space-between; margin-top: var(--space-1); font-size: var(--font-xs); color: var(--text-mute); }
+/* tank gauge 30..60 °C: the liquid slides by transform; its surface only moves
+ * while the tank is actually heating */
+.hw-gauge { position: relative; flex: none; width: 3rem; height: 6rem; margin-right: 2.5rem; }
+.hw-tank { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius); background: var(--bg-card-3); }
+.hw-fill { position: absolute; inset: 0; background: var(--thermal); transition: transform var(--dur-slow) var(--ease-entrance); }
+.hw-fill.is-heating::before {
+  content: ""; position: absolute; width: 200%; aspect-ratio: 1; left: -50%; top: -4px;
+  border-radius: 45%; background: var(--thermal); transform-origin: center;
+  animation: hw-wave var(--dur-wave) linear infinite;
+}
+@keyframes hw-wave { to { transform: rotate(360deg); } }
+.hw-mark { position: absolute; left: -4px; right: -4px; height: 2px; margin-bottom: -1px; background: var(--text); opacity: .7; }
+.hw-axis { position: absolute; top: 0; bottom: 0; left: calc(100% + var(--space-2)); display: flex; flex-direction: column; justify-content: space-between; font-size: var(--font-2xs); line-height: 1; color: var(--text-mute); white-space: nowrap; }
 .hw-rows { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4); margin: var(--space-4) 0 0; font-size: var(--font-sm); }
 .hw-rows dt { color: var(--text-mute); }
 .hw-rows dd { margin: 0; color: var(--text); }

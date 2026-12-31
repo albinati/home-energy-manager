@@ -1,27 +1,53 @@
 /* Home v3 (#898): "Agora" flow pills + "O dia" chart. Tokens only. */
 
-/* ── Agora ───────────────────────────────────────────────────────────────── */
+/* ── Agora: flow tracks + the house figure ───────────────────────────────── */
 .dc-flow { display: flex; flex-direction: column; gap: var(--space-3); }
 .dc-flow .hs-eyebrow { margin: 0; }
-.dc-flow-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
-.dc-flow-group { display: flex; flex-wrap: wrap; gap: var(--space-3); flex: 1 1 18rem; }
-.dc-flow-arrow { color: var(--text-mute); display: inline-flex; }
-.dc-pill {
-  flex: 1 1 8.5rem;
+.dc-flow-body { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-5); align-items: center; }
+.dc-flow-rows { flex: 999 1 26rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.dc-flow-group { display: flex; flex-direction: column; gap: var(--space-2); }
+.dc-row {
   display: flex; align-items: center; gap: var(--space-3);
-  min-height: 2.75rem; box-sizing: border-box;
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-card-2); border-radius: var(--radius);
-  font-size: var(--font-sm);
+  min-height: 2.25rem; font-size: var(--font-sm);
 }
-.dc-pill-kw { margin-left: auto; font-variant-numeric: tabular-nums; }
+.dc-row-label { flex: none; width: 10.5rem; font-weight: 500; }
+.dc-row-kw { flex: none; width: 4.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.dc-row.is-still { color: var(--text-dim); }
+.dc-row.is-still .dc-dot, .dc-row.is-still .dc-track { opacity: 0.4; }
+/* dots every --dot-step; the layer is one step wider and slides by transform */
+.dc-track {
+  --dot-step: 18px;
+  flex: 1; min-width: 2.5rem; height: 10px; position: relative; overflow: hidden;
+  border-radius: var(--radius-pill); background: var(--bg-card-2);
+}
+.dc-track::before {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; left: calc(-1 * var(--dot-step));
+  background-image: radial-gradient(circle, var(--flow) 2.5px, transparent 3px);
+  background-size: var(--dot-step) 100%;
+  animation: dc-flow var(--flow-dur, 1s) linear infinite;
+}
+.dc-track.is-reverse::before { animation-direction: reverse; }
+.dc-row.is-still .dc-track::before { animation-play-state: paused; }
+@keyframes dc-flow { to { transform: translateX(var(--dot-step)); } }
+.dc-row--sol { --flow: var(--pv); }
+.dc-row--rede { --flow: var(--grid); }
+.dc-row--bateria { --flow: var(--batt); }
+.dc-house {
+  flex: 1 1 12rem; padding: var(--space-4) var(--space-5);
+  background: var(--bg-card-2); border-radius: var(--radius);
+}
+.dc-house-label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-sm); font-weight: 600; color: var(--text-dim); }
+.dc-house-kw { margin-top: var(--space-2); }
 .dc-flow-cap { margin: 0; font-size: var(--font-xs); color: var(--text-mute); }
 .dc-dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; display: inline-block; flex: none; }
 .dc-dot--sol { background: var(--pv); }
 .dc-dot--rede { background: var(--grid); }
 .dc-dot--casa { background: var(--house); }
 .dc-dot--bateria { background: var(--batt); }
-@media (max-width: 720px) { .dc-flow-arrow { display: none; } }
+@media (max-width: 720px) {
+  .dc-row-label { width: 8.5rem; }
+  .dc-row-kw { width: 3.75rem; }
+}
 
 /* ── O dia ───────────────────────────────────────────────────────────────── */
 .dc-day { display: flex; flex-direction: column; gap: var(--space-4); }
@@ -31,8 +57,9 @@
 .dc-seg button {
   font: inherit; font-size: var(--font-sm); min-height: 2.25rem; padding: 0 var(--space-4);
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); cursor: pointer;
+  font-weight: 500; transition: color var(--dur-med);
 }
-.dc-seg button[aria-pressed="true"] { background: var(--bg-card-3); color: var(--text); font-weight: 600; }
+.dc-seg button[aria-pressed="true"] { background: var(--bg-card-3); color: var(--text); }
 
 .dc-metrics { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: baseline; }
 .dc-metric { display: flex; flex-direction: column; gap: var(--space-0); }
@@ -71,13 +98,24 @@
 .dc-load-act { fill: none; stroke: var(--house); stroke-width: 2; }
 .dc-load-fc { fill: none; stroke: var(--house); stroke-width: 1.5; stroke-dasharray: 4 4; }
 
-/* "now": one vertical line over lanes + chart (not the ruler); --f = day fraction (0..1). */
-.dc-now {
-  position: absolute; top: 0; bottom: 0;
-  left: calc(var(--lw) + (100% - var(--lw)) * var(--f));
-  width: 2px; margin-left: -1px;
-  background: var(--text); opacity: 0.5; border-radius: 1px; pointer-events: none;
+/* "now": one vertical line over lanes + chart (not the ruler); --f = day fraction
+ * (0..1). The wrapper spans the track and slides by transform, so the line glides. */
+.dc-now { position: absolute; top: 0; bottom: 0; left: var(--lw); right: 0; overflow: clip; pointer-events: none; }
+.dc-now i {
+  position: absolute; inset: 0;
+  transform: translateX(calc(var(--f) * 100%));
+  transition: transform var(--dur-slow) var(--ease-entrance);
 }
+.dc-now i::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px;
+  background: var(--text); opacity: 0.8; border-radius: 1px;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--text) 45%, transparent);
+}
+/* the band we are in */
+.hs-seg.is-now { box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 3px var(--text), 0 0 14px color-mix(in srgb, var(--text) 30%, transparent); z-index: 1; }
+/* first paint: the curves are revealed left to right, once */
+.dc-draw { animation: dc-draw var(--dur-draw) var(--ease-entrance) backwards; }
+@keyframes dc-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .dc-summary { margin: 0; font-size: var(--font-md); line-height: 1.5; color: var(--text-dim); }
 .dc-day .hs-caption { margin: 0; }
 

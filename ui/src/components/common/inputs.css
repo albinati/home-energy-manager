@@ -156,11 +156,11 @@
 .btn:hover { background: var(--bg-card-3); border-color: var(--border-strong); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--text-on-accent);
 }
-.btn--primary:hover { background: color-mix(in srgb, var(--accent) 85%, black); }
+.btn--primary:hover { background: color-mix(in srgb, var(--accent-fill) 85%, black); }
 .btn--ghost {
   background: transparent;
 }

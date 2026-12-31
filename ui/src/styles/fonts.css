@@ -1,0 +1,35 @@
+/* Geist + Geist Mono (SIL OFL 1.1), self-hosted from the bundle: the app runs on
+ * a private network and must never call a font host. Latin subset only (covers
+ * pt-BR); any other glyph falls through to the next family in the stack. */
+@font-face {
+  font-family: "Geist";
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+/* Metric-matched stand-ins so the swap does not move the layout (advance width
+ * measured on pt-BR UI copy; ascent/descent from Geist's 1005/295 per 1000). */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Helvetica");
+  size-adjust: 100.6%;
+  ascent-override: 99.9%;
+  descent-override: 29.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback Roboto";
+  src: local("Roboto");
+  size-adjust: 101.7%;
+  ascent-override: 98.8%;
+  descent-override: 29%;
+  line-gap-override: 0%;
+}

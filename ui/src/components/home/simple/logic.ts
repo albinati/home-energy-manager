@@ -430,24 +430,31 @@ export interface TileText {
   value: string | null; unit: string; meaning: string; next: string; tone: "ok" | "warn" | "bad" | "dim";
 }
 
+/** The comfort band in force now: same three-level floor the planner uses
+ *  (night / peak coast / setpoint) and the plan's ceiling. */
+export function comfortBand(
+  now: CockpitNow, h: PlanFrontsHeating, tariff: PlanFrontsTariff | null | undefined,
+): { floor: number | null | undefined; ceil: number | null | undefined } {
+  const night = inNightWindow(localMinutes(now.now_utc, now.planner_tz), h.night_start_hour ?? 22, h.night_end_hour ?? 7);
+  const cur = currentWindow(tariff, Date.parse(now.now_utc));
+  // The LP only applies the peak coast floor on banded tariffs.
+  const inPeak = tariff?.structure === "banded" && !!cur && tierOf(cur) === "peak";
+  const setp = h.setpoint_c;
+  const floor = night ? h.night_floor_c : inPeak && setp != null ? setp - (h.peak_coast_delta_c ?? 0) : setp;
+  return { floor, ceil: h.ceiling_c };
+}
+
 export function casaTile(now: CockpitNow, fronts: PlanFrontsResponse | null): TileText {
   const h = fronts?.heating && !fronts.heating.error ? fronts.heating : null;
   const tariff = fronts?.tariff && !fronts.tariff.error ? fronts.tariff : null;
   const t = now.state.indoor_c ?? h?.indoor_now_c ?? null;
-  const tz = now.planner_tz;
   const nowMs = Date.parse(now.now_utc);
   const off = holidayFlags(now).climate;
   let meaning = "Sem leitura dos sensores";
   let tone: TileText["tone"] = "dim";
   if (t != null && h) {
-    const night = inNightWindow(localMinutes(now.now_utc, tz), h.night_start_hour ?? 22, h.night_end_hour ?? 7);
-    const cur = currentWindow(tariff, nowMs);
-    // The LP only applies the peak coast floor on banded tariffs.
-    const inPeak = tariff?.structure === "banded" && !!cur && tierOf(cur) === "peak";
     const setp = h.setpoint_c;
-    // Same three-level floor the planner uses: night / peak coast / setpoint.
-    const floor = night ? h.night_floor_c : inPeak && setp != null ? setp - (h.peak_coast_delta_c ?? 0) : setp;
-    const ceil = h.ceiling_c;
+    const { floor, ceil } = comfortBand(now, h, tariff);
     if (off) { meaning = "Aquecimento desligado (modo férias)"; tone = "dim"; }
     else if (floor != null && t < floor - 0.3) { meaning = `Frio · abaixo de ${num(floor)}`; tone = "warn"; }
     else if (ceil != null && t > ceil + 0.3) { meaning = `Quente · acima de ${num(ceil)}`; tone = "warn"; }

@@ -77,7 +77,7 @@ export const MOCK_PLAN_FRONTS: PlanFrontsResponse = {
   },
   heating: {
     indoor_now_c: 21.2, indoor_rooms_c: { corredor: 21.6, sala: 21.0, quarto: 20.9 }, indoor_aggregate: "mean", outdoor_now_c: 12.4,
-    setpoint_c: 21, night_floor_c: 17.5, peak_coast_delta_c: 1, lwt_source: "tier",
+    setpoint_c: 21, night_floor_c: 17.5, peak_coast_delta_c: 1, ceiling_c: 23, lwt_source: "tier",
     gate: { preheat_enabled: true, demand_present: true, measured_window_kwh: 1.8, threshold_kwh: 0.5, current_outdoor_c: 12.4, outdoor_cutoff_c: 16, positive_offset_suppressed_by_outdoor: false, preheat_suppressed: false, lp_available: true },
     windows: [
       { kind: "boost", offset_c: 3, ...win("04:00", "07:00"), source: "tier" },

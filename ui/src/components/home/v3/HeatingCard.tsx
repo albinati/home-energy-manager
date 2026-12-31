@@ -8,11 +8,13 @@ import {
   simulateProposeOptimization,
 } from "../../../lib/endpoints";
 import type { CockpitNow, PlanFrontsResponse, SimulateBatchResponse } from "../../../lib/types";
-import { casaTile, currentWindow, fmt, holidayFlags, isAway, num, tierOf } from "../simple/logic.ts";
+import { casaTile, comfortBand, currentWindow, fmt, holidayFlags, isAway, num, tierOf } from "../simple/logic.ts";
 import {
   CEILING_KEY, SETPOINT_KEY, VERDICTS, comfortWord, errorMessage, feedbackMessage, peakRow, previewText,
   draftSettled, pumpLine, roomChips, runApply, setpointBounds, stepSetpoint, stepperHidden, targetsLine, type Verdict,
 } from "./heatingLogic";
+import { Settle } from "../../motion/Settle";
+import { comfortMeter } from "../../motion/logic";
 import "../../../styles/home-v3-heating.css";
 
 // Home v3 "Aquecimento · Daikin" (#900). Reads only props already polled by
@@ -36,6 +38,8 @@ export function HeatingCard({ now, fronts, onChanged }: {
   const nowMs = Date.parse(now.now_utc);
   const t = casaTile(now, fronts);
   const comfort = comfortWord(t.meaning, t.tone);
+  const tempC = now.state.indoor_c ?? h?.indoor_now_c ?? null;
+  const band = h ? comfortBand(now, h, tariff) : null;
   const hol = holidayFlags(now);
   const away = isAway(now);
   const controlMode = now.modes?.daikin_control_mode;
@@ -52,15 +56,27 @@ export function HeatingCard({ now, fronts, onChanged }: {
   // The stepper already shows the day target to admins: every number once.
   const stepperShown = isAdmin && !hidden && h?.setpoint_c != null;
   const meta = targetsLine(h?.setpoint_c, h?.night_floor_c, stepperShown);
+  const meter = hol.climate || !band ? null : comfortMeter(tempC, band.floor, band.ceil);
 
   return (
     <section class="hs-tile hv3-heat" aria-label="Aquecimento">
       <h2 class="hs-eyebrow"><Icon name="house" size={14} />Aquecimento · Daikin</h2>
       <div class="hs-big">
-        <span class="hs-num">{t.value ?? "—"}</span>
+        <Settle class="hs-num" value={tempC} format={fmt} />
         {t.value != null && <span class="hs-unit">°C</span>}
         {comfort.word && <span class={`hv3-word hv3-word--${comfort.tone}`}>{comfort.word}</span>}
       </div>
+
+      {meter && band?.floor != null && (
+        <div>
+          <div class="hv3-meter" role="img"
+               aria-label={`Faixa de conforto ${band.ceil != null ? `de ${num(band.floor)} a ${num(band.ceil)} °C` : `a partir de ${num(band.floor)} °C`}`}>
+            <span class="hv3-meter-band" style={{ left: `${meter.bandStart}%`, width: `${meter.bandEnd - meter.bandStart}%` }} />
+            <span class="hv3-meter-now" style={{ transform: `translateX(${meter.pos}%)` }}><i /></span>
+          </div>
+          <div class="hv3-meter-scale" aria-hidden="true"><span>frio</span><span>quente</span></div>
+        </div>
+      )}
 
       {chips.length > 0 && (
         <ul class="hv3-chips" aria-label="Temperatura por cômodo">
