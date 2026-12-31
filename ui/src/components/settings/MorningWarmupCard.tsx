@@ -1,4 +1,4 @@
-import { useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useFetch } from "../../lib/poll";
 import { getDhwBoost, getPlanFronts } from "../../lib/endpoints";
 import { plannerTz } from "../../lib/plannerTz";
@@ -68,6 +68,15 @@ export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, no
     morning: on && normalMode && !afterWarmup ? value : null,
   }) : [];
   const lane = f?.tariff && !f.tariff.error ? tariffLane(f.tariff.windows, f.date, tz) : [];
+  // re-render when the boost ends, so its line goes away on an open page
+  const [, setBoostEnded] = useState(0);
+  const boostUntil = boost.data?.active ? boost.data.until_utc : null;
+  useEffect(() => {
+    const ms = boostUntil ? Date.parse(boostUntil) - Date.now() : NaN;
+    if (!(ms > 0)) return;
+    const id = window.setTimeout(() => setBoostEnded((n) => n + 1), ms + 500);
+    return () => clearTimeout(id);
+  }, [boostUntil]);
   const diff = boost.data?.reheat_differential_c ?? COPY_DIFFERENTIAL_C;
 
   return (
@@ -132,7 +141,7 @@ export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, no
       {afterWarmup && <p class="mw-note">O fim precisa ser antes do aquecimento do dia ({hourLabel(warmupHour as number)}); assim não há aquecimento de manhã.</p>}
       {daikinMode === "passive" && <p class="mw-note">O HEM está só observando a Daikin: nada disso é enviado à bomba.</p>}
 
-      <DayStrip segs={segs} lane={lane} boost={boostLine(boost.data, tz)} loading={fronts.loading && !f} planMissing={!fronts.loading && !tk} preview={dirty} />
+      <DayStrip segs={segs} lane={lane} boost={boostLine(boost.data, tz, Date.now())} loading={fronts.loading && !f} planMissing={!fronts.loading && !tk} preview={dirty} />
 
       {dirty && <button type="button" class="set-link mw-revert" onClick={onRevert}><Icon name="revert" size={14} />Desfazer nesta seção</button>}
     </section>

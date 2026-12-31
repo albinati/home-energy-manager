@@ -5,6 +5,8 @@
 export const POLL_TIMEOUT_MS = 8_000;
 /** Before the first good response: a slow endpoint must still load the page. */
 export const FIRST_TIMEOUT_MS = 30_000;
+/** GET /settings, including the re-read after "Aplicar" that keeps inputs locked. */
+export const SETTINGS_TIMEOUT_MS = 20_000;
 /** One failure plus data this old is already a pause: a hung request fails only
  *  once before the backoff stretches the next attempt. */
 export const POLL_STALE_MS = 15_000;

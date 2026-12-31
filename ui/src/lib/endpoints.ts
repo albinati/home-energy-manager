@@ -1,4 +1,4 @@
-import { FIRST_TIMEOUT_MS, POLL_TIMEOUT_MS } from "./conn.ts";
+import { FIRST_TIMEOUT_MS, POLL_TIMEOUT_MS, SETTINGS_TIMEOUT_MS } from "./conn.ts";
 import { postJson, getJson, hemFetch } from "./api.ts";
 import type { RecommendationsResponse } from "./recTypes";
 import type {
@@ -25,13 +25,17 @@ import type {
 
 /* ----- Real-time / cockpit ----- */
 
-// The timeout turns a hung request into a failed poll, so the motion pauses.
-export const getCockpitNow = (timeoutMs: number = POLL_TIMEOUT_MS) =>
-  getJson<CockpitNow>("/cockpit/now", { signal: AbortSignal.timeout(timeoutMs) }).catch((e: unknown) => {
+// A GET that gives up, with a readable message.
+const getWithin = <T>(path: string, timeoutMs: number) =>
+  getJson<T>(path, { signal: AbortSignal.timeout(timeoutMs) }).catch((e: unknown) => {
     const name = (e as { name?: string } | null)?.name;
     if (name === "TimeoutError" || name === "AbortError") throw new Error("o servidor demorou demais para responder");
     throw e;
   });
+
+// The timeout turns a hung request into a failed poll, so the motion pauses.
+export const getCockpitNow = (timeoutMs: number = POLL_TIMEOUT_MS) =>
+  getWithin<CockpitNow>("/cockpit/now", timeoutMs);
 
 /** One per Home mount: patient until this page has data, then quick to notice. */
 export function cockpitPoller(): () => Promise<CockpitNow> {
@@ -141,7 +145,8 @@ export const proposeOptimization = (simulationId: string) =>
 
 /* ----- Settings ----- */
 
-export const getSettings = () => getJson<SettingsList>("/settings");
+// Bounded: a hung read must not leave the page locked after an apply.
+export const getSettings = () => getWithin<SettingsList>("/settings", SETTINGS_TIMEOUT_MS);
 
 export const simulateBatch = (changes: Record<string, unknown>) =>
   postJson<SimulateBatchResponse>("/settings/batch/simulate", { changes });

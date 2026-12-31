@@ -86,7 +86,9 @@ test("whole degrees, rounded as the server rounds (half to even)", () => {
 
 test("an active banho extra is said out loud; none otherwise", () => {
   const st = { active: true, boost_target_c: 50, until_utc: "2026-10-07T17:30:00Z" };
-  assert.match(boostLine(st, tz), /meta 50 °C até 18:30.*suspensas/);
-  assert.equal(boostLine({ ...st, active: false }, tz), null);
-  assert.equal(boostLine(null, tz), null);
+  const before = Date.parse("2026-10-07T17:00:00Z");
+  assert.match(boostLine(st, tz, before), /meta 50 °C até 18:30.*suspensas/);
+  assert.equal(boostLine(st, tz, Date.parse(st.until_utc)), null, "ended");
+  assert.equal(boostLine({ ...st, active: false }, tz, before), null);
+  assert.equal(boostLine(null, tz, before), null);
 });

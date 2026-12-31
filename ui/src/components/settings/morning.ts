@@ -42,8 +42,10 @@ export function commandedTarget(c: number): number {
 export function boostLine(
   st: { active: boolean; boost_target_c: number | null; until_utc: string | null } | null | undefined,
   tz: string,
+  nowMs: number,
 ): string | null {
-  if (!st?.active) return null;
+  // the status is not polled, so an ended boost may still say "active"
+  if (!st?.active || (st.until_utc && Date.parse(st.until_utc) <= nowMs)) return null;
   const until = st.until_utc ? localStamp(st.until_utc, tz) : null;
   const meta = st.boost_target_c != null ? `: meta ${deg(st.boost_target_c)} °C` : "";
   return `Banho extra ativo${meta}${until ? ` até ${minuteLabel(until.min)}` : ""}. As metas do plano acima ficam suspensas até ${until ? "lá" : "ele acabar"}.`;

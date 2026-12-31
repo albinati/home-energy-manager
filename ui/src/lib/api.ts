@@ -86,6 +86,10 @@ export async function hemFetch(path: string, init?: FetchInit): Promise<Response
     }
     throw new HemApiError(resp.status, resp.statusText, body);
   }
+  // A GET started before a successful write may answer with the old state:
+  // forget it, so the next read issues a new request.
+  const method = (init?.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") _inflightGets.clear();
   return resp;
 }
 
