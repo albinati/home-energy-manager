@@ -734,6 +734,41 @@ SCHEMA: dict[str, SettingSpec] = {
             "be > DHW_WARMUP_START_HOUR_LOCAL."
         ),
     ),
+    # --- Optional morning warm-up row (#960), normal mode only ---------------
+    "DHW_MORNING_WARMUP_TARGET_C": SettingSpec(
+        key="DHW_MORNING_WARMUP_TARGET_C",
+        type_name="float",
+        env_default=_float_env("DHW_MORNING_WARMUP_TARGET_C", "0"),
+        # No max_value on purpose: "0 or 40..50" is enforced by the custom
+        # validator, and a min+max pair would render as a slider with a 0..40
+        # dead zone in the web app.
+        min_value=0.0,
+        description=(
+            "Morning tank warm-up target (°C). 0 = off (default), otherwise "
+            "40..50 (50 = heat-pump cliff). Plain command: "
+            "no Powerful, no dead-band lift, so a tank already within the reheat "
+            "differential of the target is left alone (#960)."
+        ),
+    ),
+    "DHW_MORNING_WARMUP_START_HOUR_LOCAL": SettingSpec(
+        key="DHW_MORNING_WARMUP_START_HOUR_LOCAL",
+        type_name="int",
+        env_default=_int_env("DHW_MORNING_WARMUP_START_HOUR_LOCAL", "4"),
+        min_value=0,
+        max_value=23,
+        description=(
+            "LOCAL hour the morning warm-up starts (#960). Must be < its end hour, "
+            "which must be < the day's warm-up hour; otherwise no morning row."
+        ),
+    ),
+    "DHW_MORNING_WARMUP_END_HOUR_LOCAL": SettingSpec(
+        key="DHW_MORNING_WARMUP_END_HOUR_LOCAL",
+        type_name="int",
+        env_default=_int_env("DHW_MORNING_WARMUP_END_HOUR_LOCAL", "7"),
+        min_value=0,
+        max_value=23,
+        description="LOCAL hour the morning warm-up ends and the setback resumes (#960).",
+    ),
     "DHW_TANK_USABLE_FRACTION": SettingSpec(
         key="DHW_TANK_USABLE_FRACTION",
         type_name="float",
@@ -1472,7 +1507,16 @@ def _validate_vacation_return_at(v: Any) -> None:
         ) from e
 
 
+def _validate_morning_warmup_target(v: Any) -> None:
+    f = float(v)
+    if not (f == 0 or 40.0 <= f <= 50.0):
+        raise SettingValidationError(
+            f"DHW_MORNING_WARMUP_TARGET_C: {v!r} must be 0 (off) or between 40 and 50"
+        )
+
+
 _CUSTOM_VALIDATORS: dict[str, Callable[[Any], None]] = {
+    "DHW_MORNING_WARMUP_TARGET_C": _validate_morning_warmup_target,
     "INDOOR_COMFORT_AGGREGATE": _validate_comfort_aggregate,
     "VACATION_RETURN_AT": _validate_vacation_return_at,
 }

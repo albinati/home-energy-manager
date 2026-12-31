@@ -426,12 +426,226 @@ def build_early_setback_row(
         next_day.year, next_day.month, next_day.day,
         _read_warmup_hour(next_day), 0, tzinfo=tz,
     )
-    return _make_action(
+    morning = morning_window_utc(next_day)
+    row = _make_action(
         action_type="tank_setback",
         start_utc=start_utc,
-        end_utc=next_warmup.astimezone(UTC),
+        end_utc=morning[0] if morning else next_warmup.astimezone(UTC),
         tank_temp_c=setback_c,
     )
+    if morning:
+        row["params"][_SPLIT_KEY] = "lead"
+    return row
+
+
+# --- Optional morning warm-up (#960) ---------------------------------------
+# normal mode only. The window belongs to the cycle anchored on the PREVIOUS
+# local day: setback → [morning start, end) at the morning target → setback.
+# Its own action_type keeps it out of everything keyed on ``tank_warmup``
+# (dead-band escalation, lift settle, early-setback detector).
+MORNING_WARMUP_ACTION = "tank_morning_warmup"
+# ``params["morning_split"]`` on the two setback rows: "lead" ends at the
+# morning start, "tail" runs from the morning end to the next warmup.
+_SPLIT_KEY = "morning_split"
+
+
+def _morning_hours(next_warmup_hour: int) -> tuple[int, int] | None:
+    """Configured (start, end) local hours, or None when off / inverted / not
+    strictly before the day's warmup."""
+    if float(config.DHW_MORNING_WARMUP_TARGET_C) <= 0:
+        return None
+    start = int(config.DHW_MORNING_WARMUP_START_HOUR_LOCAL)
+    end = int(config.DHW_MORNING_WARMUP_END_HOUR_LOCAL)
+    if not (0 <= start < end < next_warmup_hour):
+        return None
+    return start, end
+
+
+def morning_window_utc(d: date) -> tuple[datetime, datetime] | None:
+    """The morning warm-up window on LOCAL date *d* in UTC, or None (off,
+    misconfigured, or overlapping the legionella stand-off). Mode and
+    negative-price windows are the caller's business."""
+    hours = _morning_hours(_read_warmup_hour(d))
+    if hours is None:
+        return None
+    tz = _tz_local()
+    start, end = (
+        datetime(d.year, d.month, d.day, h, 0, tzinfo=tz).astimezone(UTC)
+        for h in hours
+    )
+    leg = _legionella_standoff_window_utc(d)
+    if start >= end or (leg is not None and leg[0] < end and start < leg[1]):
+        return None
+    return start, end
+
+
+def _morning_blocked_by_boost(
+    window: tuple[datetime, datetime], neg_windows: list[tuple[datetime, datetime]],
+) -> bool:
+    """A paid boost overlapping the window, or close enough after it that the
+    warmup-defer rule would apply, owns the tank."""
+    lead = timedelta(hours=max(
+        0.0, float(getattr(config, "LP_PRE_NEGATIVE_PRECOOL_HOURS", 3.0))
+    ))
+    return any(s < window[1] + lead and e > window[0] for s, e in neg_windows)
+
+
+def morning_windows_for_slots(
+    slot_starts_utc: list[datetime], mode: str,
+) -> list[tuple[datetime, datetime, float]]:
+    """(start, end, target) per local date of the horizon — for the fixed-schedule
+    simulator used by replay/shadow. Empty when off or not normal mode."""
+    if mode != "normal":
+        return []
+    tz = _tz_local()
+    out: list[tuple[datetime, datetime, float]] = []
+    for d in sorted({s.astimezone(tz).date() for s in slot_starts_utc}):
+        w = morning_window_utc(d)
+        if w is not None:
+            out.append((w[0], w[1], float(config.DHW_MORNING_WARMUP_TARGET_C)))
+    return out
+
+
+def _sync_morning_split(
+    anchor: date,
+    cycle_rows: list[dict[str, Any]],
+    *,
+    mode: str,
+    now_utc: datetime,
+    agile_rates: list[dict[str, Any]] | None,
+) -> None:
+    """Reconcile rows ``upsert_action`` cannot touch (fired / in-flight) with the
+    cycle's current shape, so switching the morning warm-up on or off mid-cycle
+    leaves neither a stale single setback over the morning nor a stale morning
+    row. No-op when the feature is off and was never on for this cycle."""
+    tz = _tz_local()
+    next_day = anchor + timedelta(days=1)
+    next_warmup = datetime(
+        next_day.year, next_day.month, next_day.day,
+        _read_warmup_hour(next_day), 0, tzinfo=tz,
+    ).astimezone(UTC)
+    if now_utc >= next_warmup:
+        return
+
+    def _ts(v: str) -> datetime:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+
+    morning = next(
+        (r for r in cycle_rows if r["action_type"] == MORNING_WARMUP_ACTION), None,
+    )
+    if morning is not None and _ts(morning["end_time"]) <= now_utc:
+        return
+    lead = next(
+        (r for r in cycle_rows
+         if r["action_type"] == "tank_setback" and r["params"].get(_SPLIT_KEY) != "tail"),
+        None,
+    )
+
+    db_leads: list[dict[str, Any]] = []
+    db_tails: list[dict[str, Any]] = []
+    db_mornings: list[dict[str, Any]] = []
+    for row in db.get_actions_for_plan_dates(
+        [anchor.isoformat(), next_day.isoformat()], device="daikin",
+    ):
+        kind = row.get("action_type")
+        if kind not in ("tank_setback", MORNING_WARMUP_ACTION):
+            continue
+        try:
+            start = _ts(row["start_time"])
+            _ts(row["end_time"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        local_day = start.astimezone(tz).date()
+        split = (row.get("params") or {}).get(_SPLIT_KEY)
+        if kind == MORNING_WARMUP_ACTION:
+            if local_day == next_day:
+                db_mornings.append(row)
+        elif split == "tail":
+            if local_day == next_day:
+                db_tails.append(row)
+        elif local_day == anchor and (
+            split == "lead" or (lead is not None and row["start_time"] == lead["start_time"])
+        ):
+            db_leads.append(row)
+
+    def _rebound(row: dict[str, Any], end_iso: str, split: str | None) -> None:
+        params = dict(row.get("params") or {})
+        if split is None:
+            params.pop(_SPLIT_KEY, None)
+        else:
+            params[_SPLIT_KEY] = split
+        if row["end_time"] != end_iso or params != row.get("params"):
+            db.set_action_window(int(row["id"]), end_time=end_iso, params=params)
+
+    def _retire(row: dict[str, Any]) -> None:
+        """Delete a never-fired row; close a fired one at *now*. An overridden
+        row is left alone: it records the user's gesture and its window."""
+        if row.get("overridden_by_user_at"):
+            return
+        if row.get("status") == "pending":
+            db.delete_pending_action(int(row["id"]))
+        elif _ts(row["end_time"]) > now_utc:
+            if row.get("status") == "active":
+                db.mark_action(int(row["id"]), "completed", error_msg="morning warmup removed")
+            db.set_action_window(
+                int(row["id"]), end_time=_iso_z(now_utc), params=row.get("params") or {},
+            )
+
+    if morning is not None:
+        for row in db_leads:
+            # An overridden row keeps its window: the user owns it to its end.
+            if lead is not None and not row.get("overridden_by_user_at"):
+                _rebound(row, lead["end_time"], "lead")
+        for row in db_mornings:
+            if row["start_time"] != morning["start_time"]:
+                if _ts(row["end_time"]) > now_utc:
+                    _retire(row)
+            elif not row.get("overridden_by_user_at"):
+                _rebound(row, morning["end_time"], None)
+        return
+
+    stale = [r for r in db_mornings if _ts(r["end_time"]) > now_utc]
+    marked = [r for r in db_leads if (r.get("params") or {}).get(_SPLIT_KEY) == "lead"]
+    if not stale and not marked:
+        return
+    # Did the device already receive the morning target? Then someone has to
+    # write the setback again; a row that never fired needs no undo.
+    commanded = any(
+        r.get("status") in ("active", "completed")
+        and not r.get("overridden_by_user_at")
+        and _ts(r["start_time"]) <= now_utc
+        for r in stale
+    )
+    for row in stale:
+        _retire(row)
+    for row in db_tails:
+        if _ts(row["start_time"]) > now_utc:
+            db.delete_pending_action(int(row["id"]))
+    if not any(_ts(r["start_time"]) <= now_utc < _ts(r["end_time"]) for r in db_tails):
+        for row in marked:
+            if not row.get("overridden_by_user_at"):
+                _rebound(row, _iso_z(next_warmup), None)
+    boosting = any(
+        s <= now_utc < e
+        for s, e in _detect_negative_windows(agile_rates, now_utc - timedelta(hours=24), next_warmup)
+    )
+    if commanded and mode == "normal" and not boosting:
+        restore = _make_action(
+            action_type="tank_setback",
+            start_utc=now_utc.replace(microsecond=0),
+            end_utc=next_warmup,
+            tank_temp_c=int(round(float(getattr(config, "DHW_TEMP_SETBACK_C", 37)))),
+        )
+        restore["params"][_SPLIT_KEY] = "tail"
+        db.upsert_action(
+            device=restore["device"],
+            action_type=restore["action_type"],
+            start_time=restore["start_time"],
+            end_time=restore["end_time"],
+            params=restore["params"],
+            plan_date=now_utc.astimezone(tz).date().isoformat(),
+            status="pending",
+        )
 
 
 def read_warmup_hour(d: date) -> int:
@@ -1070,6 +1284,9 @@ def generate_daily_tank_schedule(
             deliberately NOT re-emitted: they already fired when the cycle
             began, and a fresh setback sharing the boost's start would thrash
             against it (neither row ever reaches a state-matched "completed").
+            The one exception (#960): the morning warm-up and the setback after
+            it are still ahead of the live cycle, so they are returned too while
+            the morning window has not ended.
 
     Returns:
         List of action dicts; empty when ``mode='vacation'``.
@@ -1160,6 +1377,34 @@ def generate_daily_tank_schedule(
 
     neg_windows = _detect_negative_windows(agile_rates, warmup_start_utc, next_warmup_utc)
 
+    # #960 — optional morning warmup, on the local day after the anchor.
+    morning: tuple[datetime, datetime] | None = None
+    if mode == "normal":
+        morning = morning_window_utc(next_day)
+        if morning is not None and not (
+            setback_start_utc < morning[0]
+            and morning[1] < next_warmup_utc
+            and not _morning_blocked_by_boost(morning, neg_windows)
+        ):
+            morning = None
+
+    def _morning_rows(tail_setback_c: int) -> list[dict[str, Any]]:
+        assert morning is not None
+        warm = _make_action(
+            action_type=MORNING_WARMUP_ACTION,
+            start_utc=morning[0],
+            end_utc=morning[1],
+            tank_temp_c=int(round(float(config.DHW_MORNING_WARMUP_TARGET_C))),
+        )
+        tail = _make_action(
+            action_type="tank_setback",
+            start_utc=morning[1],
+            end_utc=next_warmup_utc,
+            tank_temp_c=tail_setback_c,
+        )
+        tail["params"][_SPLIT_KEY] = "tail"
+        return [warm, tail]
+
     # Boosts-only recovery path: emit just the negative-boost rows of this
     # (already-running) cycle. Drop windows that have fully ended; keep the rest
     # at their NATURAL start (a stable upsert key → no per-re-plan accumulation,
@@ -1178,6 +1423,8 @@ def generate_daily_tank_schedule(
                 tank_temp_c=boost_c,
                 tank_powerful=True,
             ))
+        if morning is not None and morning[1] > boosts_only_as_of:
+            boost_rows.extend(_morning_rows(setback_c))
         return boost_rows
 
     # If a boost window opens at/near the warmup start, defer the warmup past it
@@ -1275,12 +1522,16 @@ def generate_daily_tank_schedule(
                 # cliff) and coasts; hold/static arms command normal_c.
                 tank_temp_c=warmup_target_c,
             ))
-        rows.append(_make_action(
+        setback_row = _make_action(
             action_type="tank_setback",
             start_utc=setback_start_utc,
-            end_utc=next_warmup_utc,
+            end_utc=morning[0] if morning else next_warmup_utc,
             tank_temp_c=effective_setback_c,
-        ))
+        )
+        rows.append(setback_row)
+        if morning is not None:
+            setback_row["params"][_SPLIT_KEY] = "lead"
+            rows.extend(_morning_rows(effective_setback_c))
 
     for nw_start, nw_end in neg_windows:
         rows.append(_make_action(
@@ -1316,6 +1567,13 @@ _EVENING_SHOWER_END_H = 22  # exclusive
 _GUESTS_MORNING_SHOWER_START_H = 7
 _GUESTS_MORNING_SHOWER_END_H = 9  # exclusive
 
+def _nominal_morning_hours(mode: str) -> tuple[int, int] | None:
+    """Morning-warmup hours the nominal 48-slot walk should carry, or None."""
+    if mode != "normal":
+        return None
+    return _morning_hours(_read_warmup_hour(datetime.now(_tz_local()).date()))
+
+
 # 6 h TTL cache for the auto-scale factor — one cheap DB read per LP-solve
 # burst instead of per call. Keyed by (mode, window_days).
 _autoscale_cache: dict[tuple, tuple[float, float]] = {}
@@ -1344,10 +1602,13 @@ def _nominal_daily_total_kwh(mode: str, warmup_hour: int | None = None) -> float
     setback_hour = int(read_window_decision(
         datetime.now(_tz_local()).date()
     ).setback_hour_local)
+    morning = _nominal_morning_hours(mode)
     total = 0.0
     for half_slot in range(48):
         h = half_slot // 2
-        if _EVENING_SHOWER_START_H <= h < _EVENING_SHOWER_END_H or (
+        if morning is not None and morning[0] <= h < morning[1]:
+            total += _WARMUP_TRANSITION_KWH if h == morning[0] else _WARMUP_MAINTENANCE_KWH
+        elif _EVENING_SHOWER_START_H <= h < _EVENING_SHOWER_END_H or (
             mode == "guests"
             and _GUESTS_MORNING_SHOWER_START_H <= h < _GUESTS_MORNING_SHOWER_END_H
         ):
@@ -1386,11 +1647,14 @@ def _nominal_bucket_shares(mode: str, warmup_hour: int | None = None) -> dict[in
     setback_hour = int(read_window_decision(
         datetime.now(_tz_local()).date()
     ).setback_hour_local)
+    morning = _nominal_morning_hours(mode)
     per_bucket: dict[int, float] = {b: 0.0 for b in range(12)}
     total = 0.0
     for half_slot in range(48):
         h = half_slot // 2
-        if _EVENING_SHOWER_START_H <= h < _EVENING_SHOWER_END_H or (
+        if morning is not None and morning[0] <= h < morning[1]:
+            kwh = _WARMUP_TRANSITION_KWH if h == morning[0] else _WARMUP_MAINTENANCE_KWH
+        elif _EVENING_SHOWER_START_H <= h < _EVENING_SHOWER_END_H or (
             mode == "guests"
             and _GUESTS_MORNING_SHOWER_START_H <= h < _GUESTS_MORNING_SHOWER_END_H
         ):
@@ -1444,6 +1708,7 @@ def _dhw_autoscale_factor(mode: str) -> float:
     key = (
         mode, window_days, str(getattr(config, "DB_PATH", "")), warmup_hour,
         int(_today_dec.setback_hour_local), _today_dec.arm,
+        _nominal_morning_hours(mode),
     )
     cached = _autoscale_cache.get(key)
     now = _time.time()
@@ -1728,6 +1993,25 @@ def forecast_dhw_load_per_slot(
     GUESTS_MORNING_SHOWER_START_H = _GUESTS_MORNING_SHOWER_START_H
     GUESTS_MORNING_SHOWER_END_H = _GUESTS_MORNING_SHOWER_END_H
 
+    # #960 — morning warmup window per local date (normal mode), dropped when a
+    # paid window in the price line would block the row (mirrors the generator).
+    _morning_by_date: dict[date, tuple[datetime, datetime] | None] = {}
+    if mode == "normal":
+        _neg_slots = [
+            (s, s + timedelta(minutes=30))
+            for s, price in zip(slot_starts_utc, price_line or [])
+            if price < 0
+        ]
+        for _d in _decision_by_date:
+            _w = morning_window_utc(_d)
+            if _w is not None and _morning_blocked_by_boost(_w, _neg_slots):
+                _w = None
+            _morning_by_date[_d] = _w
+
+    def _in_morning(slot_utc: datetime, slot_local: datetime) -> bool:
+        _w = _morning_by_date.get(slot_local.date())
+        return _w is not None and _w[0] <= slot_utc < _w[1]
+
     def _phase_for_slot(slot_utc: datetime) -> str:
         """Return one of: 'vacation', 'warmup_transition', 'shower_reheat',
         'warmup_maintenance', 'setback'."""
@@ -1752,6 +2036,13 @@ def forecast_dhw_load_per_slot(
         if mode == "guests":
             # Guests: tank always at NORMAL outside shower windows →
             # warmup-level maintenance.
+            return "warmup_maintenance"
+
+        # #960 — morning warmup: same transition/maintenance constants as the
+        # afternoon one (both half-slots of its first hour are transition).
+        if _in_morning(slot_utc, slot_local):
+            if h == _morning_by_date[slot_local.date()][0].astimezone(tz).hour:
+                return "warmup_transition"
             return "warmup_maintenance"
 
         # Legionella stand-off: the schedule defers the warmup past the
@@ -1923,6 +2214,8 @@ def forecast_dhw_load_per_slot(
             tank_temps.append(setback_c)  # firmware-owned; setback as proxy
         elif mode == "guests":
             tank_temps.append(normal_c)
+        elif _in_morning(slot, slot_local):
+            tank_temps.append(float(config.DHW_MORNING_WARMUP_TARGET_C))
         elif _early_setback_active(slot, slot_local):
             tank_temps.append(setback_c)
         elif (
@@ -2044,6 +2337,7 @@ def write_daily_tank_schedule(
     clear_existing: bool = True,
     boosts_only_as_of: datetime | None = None,
     plan_date_override: str | None = None,
+    now_utc: datetime | None = None,
 ) -> int:
     """Write a day's tank schedule into ``action_schedule``.
 
@@ -2078,6 +2372,21 @@ def write_daily_tank_schedule(
         mode=mode,
         boosts_only_as_of=boosts_only_as_of,
     )
+    # #960 — fix up fired/in-flight rows before the early return: switching the
+    # morning warmup off can leave nothing to write and still something to undo.
+    _mode = (mode or config.OPTIMIZATION_PRESET or "normal").strip().lower()
+    try:
+        _sync_morning_split(
+            target_date_local,
+            rows if boosts_only_as_of is None else generate_daily_tank_schedule(
+                target_date_local, agile_rates=agile_rates, mode=_mode, allow_past=True,
+            ),
+            mode=_mode,
+            now_utc=now_utc or datetime.now(UTC),
+            agile_rates=agile_rates,
+        )
+    except Exception as e:  # noqa: BLE001 — never block the schedule write
+        logger.warning("dhw_policy: morning-split sync failed for %s: %s", target_date_local, e)
     if not rows:
         logger.info("dhw_policy: no rows for %s (mode=%s)", target_date_local, mode)
         return 0
@@ -2094,6 +2403,13 @@ def write_daily_tank_schedule(
     plan_date_str = plan_date_override or str(target_date_local)
     n_written = 0
     for r in rows:
+        # #960 — the reconciler only reads TODAY's plan_date, so the rows that
+        # fire after midnight are filed under the local day they start on.
+        row_plan_date = plan_date_str
+        if r["action_type"] == MORNING_WARMUP_ACTION or r["params"].get(_SPLIT_KEY) == "tail":
+            row_plan_date = datetime.fromisoformat(
+                r["start_time"].replace("Z", "+00:00")
+            ).astimezone(_tz_local()).date().isoformat()
         try:
             db.upsert_action(
                 device=r["device"],
@@ -2101,7 +2417,7 @@ def write_daily_tank_schedule(
                 start_time=r["start_time"],
                 end_time=r["end_time"],
                 params=r["params"],
-                plan_date=plan_date_str,
+                plan_date=row_plan_date,
                 status="pending",
             )
             n_written += 1

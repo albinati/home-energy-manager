@@ -2050,7 +2050,10 @@ async def daikin_heating_plan():
 
     # --- Tank: dhw_policy windows over anchors D-2..D+1 (allow_past for display).
     tank_windows: list[tuple[datetime, datetime, int | None, str]] = []
-    _kind_map = {"tank_warmup": "warmup", "tank_setback": "setback", "tank_negative_boost": "boost"}
+    _kind_map = {
+        "tank_warmup": "warmup", "tank_morning_warmup": "warmup",
+        "tank_setback": "setback", "tank_negative_boost": "boost",
+    }
     for anchor in [today_local + _td(days=d) for d in (-2, -1, 0, 1)]:
         agile = None
         if import_tariff:

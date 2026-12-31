@@ -203,6 +203,18 @@ DHW_LEGIONELLA_STANDOFF_DURATION_MINUTES=120     # ramp + ~1 h hold; tune from `
 Helper: `src/state_machine.py:in_legionella_standoff(now_utc)` (thin wrapper over `src/legionella_window.py`). The guard sits in `_reconcile_daikin_actions` before the pending→active transition. If a `shutdown`/`max_heat` action overlaps the cycle window outside the guard, Onecta firmware still arbitrates.
 
 
+### Optional morning warm-up row (#960)
+
+Off by default. With `DHW_MORNING_WARMUP_TARGET_C` set (0 = off, otherwise 40..50; settings API and
+Ajustes > Água quente), a `normal`-mode cycle splits its setback: setback, then
+`tank_morning_warmup` over `[DHW_MORNING_WARMUP_START_HOUR_LOCAL, ..._END_HOUR_LOCAL)` (default
+04-07, the Cosy cheap band), then setback again until the next warm-up. The row is a plain target
+command (no Powerful, no dead-band lift): at 47 the firmware lifts only when the tank is <= 41.5.
+It is skipped when the window is not strictly before the warm-up, or overlaps the legionella
+stand-off or a negative-price boost (plus its pre-cool lead). The two rows that fire after midnight
+are filed under that day's `plan_date`, and the dispatch re-syncs already-fired rows when the
+setting changes; a change takes effect at the next re-plan.
+
 ### Tank model — the ambient is the HOUSE (#819, 2026-10-07)
 
 Owner: "agora demora mais pra esquentar e é mais rápido pra esfriar". Measured

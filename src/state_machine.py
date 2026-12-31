@@ -775,7 +775,10 @@ def _scheduled_tank_state(
     leg entirely. ``(None, "none")`` → no covering row; legacy NORMAL_C
     fallback applies.
     """
-    kinds = {"tank_warmup", "tank_setback", "tank_negative_boost", db.USER_BOOST_ACTION_TYPE}
+    kinds = {
+        "tank_warmup", "tank_setback", "tank_negative_boost",
+        dhw_policy.MORNING_WARMUP_ACTION, db.USER_BOOST_ACTION_TYPE,
+    }
     best: dict[str, Any] | None = None
     best_boost = False
     best_start: datetime | None = None
@@ -2460,6 +2463,12 @@ def _check_morning_tank_cold(
     except Exception:  # noqa: BLE001
         tz = UTC
     now_local = now_utc.astimezone(tz)
+    # #960 — a tank still being heated by the morning warmup is not a cold
+    # tank yet; judge it only in the window's last hour.
+    if (config.OPTIMIZATION_PRESET or "normal").strip().lower() == "normal":
+        heating = dhw_policy.morning_window_utc(now_local.date())
+        if heating and heating[0] <= now_utc < heating[1] - timedelta(hours=1):
+            return
     warning_key = f"morning_tank_cold_{now_local.date().isoformat()}"
     try:
         if db.is_warning_acknowledged(warning_key):
@@ -2532,7 +2541,7 @@ def _check_morning_tank_cold(
     next_warmup_local: str | None = None
     best: datetime | None = None
     for act in actions:
-        if act.get("action_type") != "tank_warmup":
+        if act.get("action_type") not in ("tank_warmup", dhw_policy.MORNING_WARMUP_ACTION):
             continue
         try:
             start = _parse_utc(act["start_time"])

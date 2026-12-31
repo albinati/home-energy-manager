@@ -2571,6 +2571,36 @@ class Config:
     def DHW_SETBACK_START_HOUR_LOCAL(self, value: int) -> None:
         self._rt_set("DHW_SETBACK_START_HOUR_LOCAL", int(value))
 
+    # --- Optional morning warm-up row (#960) ----------------------------------
+    @property
+    def DHW_MORNING_WARMUP_TARGET_C(self) -> float:
+        """0 = off, otherwise 40..50 (heat-pump cliff). The settings API rejects
+        anything else; a bad env value is clamped here."""
+        v = float(self._rt_get("DHW_MORNING_WARMUP_TARGET_C"))
+        if not v > 0:  # also catches NaN
+            return 0.0
+        return min(50.0, max(40.0, v))
+
+    @DHW_MORNING_WARMUP_TARGET_C.setter
+    def DHW_MORNING_WARMUP_TARGET_C(self, value: float) -> None:
+        self._rt_set("DHW_MORNING_WARMUP_TARGET_C", float(value))
+
+    @property
+    def DHW_MORNING_WARMUP_START_HOUR_LOCAL(self) -> int:
+        return int(self._rt_get("DHW_MORNING_WARMUP_START_HOUR_LOCAL"))
+
+    @DHW_MORNING_WARMUP_START_HOUR_LOCAL.setter
+    def DHW_MORNING_WARMUP_START_HOUR_LOCAL(self, value: int) -> None:
+        self._rt_set("DHW_MORNING_WARMUP_START_HOUR_LOCAL", int(value))
+
+    @property
+    def DHW_MORNING_WARMUP_END_HOUR_LOCAL(self) -> int:
+        return int(self._rt_get("DHW_MORNING_WARMUP_END_HOUR_LOCAL"))
+
+    @DHW_MORNING_WARMUP_END_HOUR_LOCAL.setter
+    def DHW_MORNING_WARMUP_END_HOUR_LOCAL(self, value: int) -> None:
+        self._rt_set("DHW_MORNING_WARMUP_END_HOUR_LOCAL", int(value))
+
     # --- Dynamic DHW window (#755, 2026-07-19) --------------------------------
     # Per plan-date: derive the setback hour + warmup target from that day's
     # Agile rates + tank physics (hold-to-peak-edge vs boost-and-coast).

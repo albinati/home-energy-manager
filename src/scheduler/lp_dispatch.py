@@ -2557,6 +2557,9 @@ def _write_daikin_from_lp_plan_impl(
         # the one row rather than accumulate a fresh one per advancing clip).
         # ``as_of`` only drops windows that have fully ended. No-op when no live
         # negative window.
+        # #960 — the same call re-emits the live cycle's morning warmup + the
+        # setback after it (the wide clear above just dropped them), and syncs
+        # its fired setback row when the morning warmup was switched on/off.
         now_local_t = datetime.now(tz_local_local)
         if now_local_t.hour < warmup_hour:
             live_anchor = now_local_t.date() - timedelta(days=1)

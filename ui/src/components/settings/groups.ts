@@ -45,6 +45,9 @@ export const VISIBLE_GROUPS: GroupSpec[] = [
       "DHW_SHOWER_COMFORT_C",
       "DHW_SHOWER_EVENING_START_HOUR",
       "DHW_SHOWER_EVENING_END_HOUR",
+      "DHW_MORNING_WARMUP_TARGET_C",
+      "DHW_MORNING_WARMUP_START_HOUR_LOCAL",
+      "DHW_MORNING_WARMUP_END_HOUR_LOCAL",
       "DHW_MORNING_RESERVE_C",
       "DHW_MORNING_RESERVE_START_HOUR",
       "DHW_MORNING_RESERVE_END_HOUR",
@@ -233,6 +236,9 @@ export const PLAIN_COPY: Record<string, PlainCopy> = {
   DHW_SHOWER_EVENING_END_HOUR: { label: "Banhos da noite: terminam às", hint: "Hora do dia (0–24) em que os banhos da noite terminam." },
   DHW_MORNING_RESERVE_START_HOUR: { label: "Banho da manhã: a partir das", hint: "Hora do dia (0–24) em que começa a reserva de água da manhã." },
   DHW_MORNING_RESERVE_END_HOUR: { label: "Banho da manhã: até às", hint: "Hora do dia (0–24) em que acaba a reserva da manhã." },
+  DHW_MORNING_WARMUP_TARGET_C: { label: "Água quente de manhã", hint: "Aquece o tanque na madrugada, na tarifa barata, para os banhos da manhã. 0 = desligado; ligado, de 40 a 50. Com 47, o tanque amanhece entre 41,5 e 47 °C." },
+  DHW_MORNING_WARMUP_START_HOUR_LOCAL: { label: "Aquecer de manhã: a partir das", hint: "Hora do dia em que o aquecimento da madrugada começa." },
+  DHW_MORNING_WARMUP_END_HOUR_LOCAL: { label: "Aquecer de manhã: até às", hint: "Hora do dia em que o tanque volta à temperatura de economia." },
   OCTOPUS_BILLING_CYCLE_DAY: { label: "Dia do ciclo de fatura da Octopus", hint: "Dia do mês em que começa cada ciclo da conta (1–28)." },
 };
 
