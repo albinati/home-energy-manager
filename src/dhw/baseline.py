@@ -55,6 +55,7 @@ def simulate_fixed_schedule(
     setback_hour_by_date: dict[date, float] | None = None,
     target_by_date: dict[date, float] | None = None,
     warmup_hour_by_date: dict[date, float] | None = None,
+    extra_windows: list[tuple[datetime, datetime, float]] | None = None,
 ) -> tuple[list[float], list[float]]:
     """The fixed schedule's electricity per slot + tank trajectory (len n+1).
 
@@ -97,6 +98,10 @@ def simulate_fixed_schedule(
             target = day_target
         else:
             target = setback_c
+        # #960 — (start, end, target) windows on top, e.g. the morning warmup.
+        for w_start, w_end, w_target in extra_windows or ():
+            if w_start <= slot_starts_utc[i] < w_end:
+                target = w_target
 
         # Negative-price boost — the REAL fixed schedule does this (dhw_policy writes
         # tank_negative_boost rows commanding ~60 °C whenever the grid pays to import).

@@ -233,6 +233,7 @@ def record_shadow(*, solve_kwargs: dict, price_pence: list[float],
             # guess: the sim must skip the same warm-tank top-ups the real
             # firmware skips, or the incumbent's cost is overestimated.
             hysteresis_c=resolve_reheat_differential_c(),
+            extra_windows=dhw_policy.morning_windows_for_slots(starts, preset),
         )
         baseline_plan = solve_lp(**{**solve_kwargs, "pinned_dhw_override": override})
     except Exception:  # noqa: BLE001 — the shadow must never break the committed solve

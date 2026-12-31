@@ -36,6 +36,8 @@ API_HOST=0.0.0.0                                # bind inside the namespace; com
 PLAN_AUTO_APPROVE=true                          # default: simulate → auto-apply; set false for explicit consent
 PLAN_APPROVAL_TIMEOUT_SECONDS=300               # grace window advertised to OpenClaw for Telegram/Discord buttons
 DHW_TEMP_NORMAL_C=45.0                          # restore/safe-default tank target (45 °C = sufficient for normal use)
+DHW_MORNING_WARMUP_TARGET_C=0                   # #960 morning warm-up row (0 = off, else 40..50); runtime-tunable
+DHW_MORNING_WARMUP_START_HOUR_LOCAL=4           # #960 (end: DHW_MORNING_WARMUP_END_HOUR_LOCAL=7)
 TARGET_DHW_TEMP_MIN_GUESTS_C=48.0              # guest-mode LP floor (multiple showers at 20:30–22:00).
                                                  # Code default = 48.0 (src/config.py) — calibrated in PR G
                                                  # (2026-05-23) from empirical tank physics: 48 °C ≈ 6 showers.

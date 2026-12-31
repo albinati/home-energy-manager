@@ -2050,7 +2050,10 @@ async def daikin_heating_plan():
 
     # --- Tank: dhw_policy windows over anchors D-2..D+1 (allow_past for display).
     tank_windows: list[tuple[datetime, datetime, int | None, str]] = []
-    _kind_map = {"tank_warmup": "warmup", "tank_setback": "setback", "tank_negative_boost": "boost"}
+    _kind_map = {
+        "tank_warmup": "warmup", "tank_morning_warmup": "warmup",
+        "tank_setback": "setback", "tank_negative_boost": "boost",
+    }
     for anchor in [today_local + _td(days=d) for d in (-2, -1, 0, 1)]:
         agile = None
         if import_tariff:
@@ -5035,6 +5038,8 @@ async def settings_batch_apply(
             **{k: v for k, v in changes.items() if k != "VACATION_RETURN_AT"},
         }
 
+    changes = rts.order_paired_changes(changes)
+
     applied: list[tuple[str, Any]] = []  # (key, prior_value) for rollback
     results: list[dict] = []
     for key, value in changes.items():
@@ -5049,7 +5054,8 @@ async def settings_batch_apply(
         except Exception as exc:
             # Rollback succeeded keys
             rollback_errors: list[dict] = []
-            for ok_key, ok_prior in applied:
+            # Newest first: paired keys (#960) must pass through valid states.
+            for ok_key, ok_prior in reversed(applied):
                 try:
                     if ok_prior is not None:
                         rts.set_setting(ok_key, ok_prior, actor="api_batch_rollback")

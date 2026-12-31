@@ -56,6 +56,7 @@ function actionLabel(a: string): string {
   const map: Record<string, string> = {
     tank_warmup: "Tanque: aquecimento",
     tank_setback: "Tanque: reduzir",
+    tank_morning_warmup: "Tanque: aquecimento da manhã",
     tank_negative_boost: "Tanque: reforço (preço negativo)",
     max_heat: "Tanque: aquecimento máximo",
     pre_heat: "Tanque: pré-aquecimento",

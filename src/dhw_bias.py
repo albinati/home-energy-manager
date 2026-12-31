@@ -330,6 +330,17 @@ def factors_in_force(mode: str) -> dict[int, float]:
         stored = _db.get_dhw_bucket_bias(max_age_days=max_age)
     except Exception:  # noqa: BLE001 — forecast must not fail on bias reads
         return {}
+    # #960 — buckets under the morning warmup were learned against a setback
+    # forecast (a large ratio over a tiny denominator); never let such a factor
+    # inflate the morning transition constant. Downward correction still applies.
+    from .dhw_policy import _nominal_morning_hours
+
+    hours = _nominal_morning_hours(mode)  # same validity as the row itself
+    if hours is not None:
+        first, last = hours[0] // 2, (hours[1] - 1) // 2
+        stored = {
+            b: min(f, 1.0) if first <= b <= last else f for b, f in stored.items()
+        }
     return normalized_factors(stored, mode)
 
 
