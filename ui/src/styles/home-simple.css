@@ -108,19 +108,20 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: var(--bg-card-2);
+  --seg-bg: var(--bg-card-2);
+  background: var(--seg-bg);
   color: var(--text);
 }
-.hs-seg--cheap { background: var(--cheap); color: var(--on-cheap); }
-.hs-seg--standard { background: var(--standard); color: var(--on-standard); }
-.hs-seg--peak { background: var(--peak); color: var(--on-peak); }
+.hs-seg--cheap { --seg-bg: var(--cheap); color: var(--on-cheap); }
+.hs-seg--standard { --seg-bg: var(--standard); color: var(--on-standard); }
+.hs-seg--peak { --seg-bg: var(--peak); color: var(--on-peak); }
 
-.hs-seg--heat-boost { background: color-mix(in srgb, var(--thermal) 28%, transparent); }
-.hs-seg--heat-hold { background: var(--bg-card-2); }
-.hs-seg--heat-off { background: transparent; color: var(--text-mute); font-weight: 500; }
+.hs-seg--heat-boost { --seg-bg: color-mix(in srgb, var(--thermal) 28%, var(--bg-card)); }
+.hs-seg--heat-hold { --seg-bg: var(--bg-card-2); }
+.hs-seg--heat-off { --seg-bg: var(--bg-card); color: var(--text-mute); font-weight: 500; }
 
-.hs-seg--water { background: color-mix(in srgb, var(--thermal) 28%, transparent); }
-.hs-seg--water-idle { background: var(--bg-card-2); color: var(--text-dim); font-weight: 500; }
+.hs-seg--water { --seg-bg: color-mix(in srgb, var(--thermal) 28%, var(--bg-card)); }
+.hs-seg--water-idle { --seg-bg: var(--bg-card-2); color: var(--text-dim); font-weight: 500; }
 
 .hs-tick {
   position: absolute;

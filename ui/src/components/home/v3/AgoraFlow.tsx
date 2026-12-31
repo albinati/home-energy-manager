@@ -1,7 +1,8 @@
 import type { CockpitNow } from "../../../lib/types";
 import { Icon } from "../../common/Icon";
 import { Settle } from "../../motion/Settle";
-import { flowDurationS } from "../../motion/logic";
+import { flowRate } from "../../motion/logic";
+import { useFlowRate } from "../../motion/useFlowRate";
 import { agoraStale } from "../simple/logic";
 import { flowModel, flowCaption, fmt, type FlowPill } from "./dayChart";
 import "../../../styles/home-v3-day.css";
@@ -11,27 +12,27 @@ import "../../../styles/home-v3-day.css";
 // (sol, rede importando, bateria descarregando) flows out of the device; "Vai
 // para" (bateria carregando, rede exportando) runs reversed, into it. Source:
 // /cockpit/now state (10 s poll). Stale Fox data keeps the "(há N min)" marker
-// and stops the tracks: nothing moves on an old reading.
-// clamped: the settle overshoots and must never read "-0,0" on the way down
-const kwText = (v: number) => fmt(Math.max(0, v), 1);
+// and stops the tracks (also when the poll is dead): nothing moves on an old
+// reading.
+const kwText = (v: number) => fmt(v, 1);
 
 function Row({ p, into, stale }: { p: FlowPill; into: boolean; stale: boolean }) {
-  const dur = stale ? null : flowDurationS(p.kw);
+  const rate = stale ? null : flowRate(p.kw);
+  const track = useFlowRate(rate);
   return (
-    <div class={`dc-row dc-row--${p.key}${dur == null ? " is-still" : ""}`}>
+    <div class={`dc-row dc-row--${p.key}${rate == null ? " is-still" : ""}`}>
       <span class={`dc-dot dc-dot--${p.key}`} aria-hidden="true" />
       <span class="dc-row-label">{p.label}</span>
-      <span class={`dc-track${into ? " is-reverse" : ""}`} aria-hidden="true"
-            style={dur != null ? ({ "--flow-dur": `${dur.toFixed(2)}s` } as never) : undefined} />
+      <span ref={track} class={`dc-track${into ? " is-reverse" : ""}`} aria-hidden="true" />
       <strong class="dc-row-kw"><Settle value={p.kw} format={kwText} /> kW</strong>
     </div>
   );
 }
 
-export function AgoraFlow({ now }: { now: CockpitNow }) {
+export function AgoraFlow({ now, pausedMs }: { now: CockpitNow; pausedMs?: number | null }) {
   const m = flowModel(now.state);
   if (m.sources.length === 0 && m.sinks.length === 0) return null;
-  const stale = agoraStale(now);
+  const stale = agoraStale(now, pausedMs);
   const house = m.sinks.find((p) => p.key === "casa");
   const sinks = m.sinks.filter((p) => p.key !== "casa");
   return (

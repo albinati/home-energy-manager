@@ -15,6 +15,7 @@ export function installSpotlight(): void {
     raf = 0;
     const e = last;
     if (!e) return;
+    if (reducedMotion()) { clear(); return; }
     const card = e.target instanceof Element ? e.target.closest<HTMLElement>(CARDS) : null;
     if (card !== lit) clear();
     if (!card) return;
@@ -25,7 +26,7 @@ export function installSpotlight(): void {
     lit = card;
   };
   document.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse" || reducedMotion()) { last = null; clear(); return; }
+    if (e.pointerType !== "mouse") { last = null; clear(); return; }
     last = e;
     if (!raf) raf = requestAnimationFrame(paint);
   }, { passive: true });

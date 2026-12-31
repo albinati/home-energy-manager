@@ -11,7 +11,7 @@ import type { ActionDiffResponse, CockpitNow, PlanFrontsResponse } from "../../.
 import { Icon } from "../../common/Icon";
 import { Settle } from "../../motion/Settle";
 import { aguaTile, holidayFlags } from "../simple/logic.ts";
-import { BAR_MIN_C, BAR_MAX_C, barPct, waterHead, afterRow, legionellaRow, boostView, confirmCopyFromDiff, hhmm } from "./water.ts";
+import { BAR_MIN_C, BAR_MAX_C, barPct, tankMoving, waterHead, afterRow, legionellaRow, boostView, confirmCopyFromDiff, hhmm } from "./water.ts";
 import "../../../styles/home-v3-water.css";
 
 const degText = (v: number) => String(Math.round(v));
@@ -26,7 +26,9 @@ const isSimIdError = (e: unknown): boolean =>
 // rows (next shower, next step, next legionella) and, for the admin, "Banho
 // extra hoje" (simulate -> confirm -> apply, with undo). Every value is read
 // from /cockpit/now, /plan/fronts or /dhw/boost; a row without data is dropped.
-export function WaterCard({ now, fronts, nowMs, tz, boost, onChanged }: {
+export function WaterCard({ now, fronts, nowMs, tz, boost, onChanged, paused }: {
+  /** the live cockpit poll is dead */
+  paused?: boolean;
   now: CockpitNow;
   fronts: PlanFrontsResponse | null;
   nowMs: number;
@@ -123,7 +125,7 @@ export function WaterCard({ now, fronts, nowMs, tz, boost, onChanged }: {
              aria-label={head.target != null ? "Temperatura do tanque, com a meta marcada" : "Temperatura do tanque"}>
           <div class="hw-tank">
             {fill != null && (
-              <div class={`hw-fill${head.state === "heating" || head.state === "boost" ? " is-heating" : ""}`}
+              <div class={`hw-fill${tankMoving(head.state, tankNow, head.target, paused) ? " is-heating" : ""}`}
                    style={{ transform: `translateY(${100 - fill}%)` }} />
             )}
           </div>

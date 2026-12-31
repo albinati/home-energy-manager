@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FLOW_MAX_S, FLOW_MIN_S, comfortMeter, cubicBezier, flowDurationS, gaugePct,
-  parseDurationMs, settlePlan, tweenValue,
+  FLOW_MAX_S, FLOW_MIN_S, comfortMeter, cubicBezier, flowDurationS, flowRate, gaugePct,
+  parseDurationMs, settleEase, settlePlan, tweenValue,
 } from "./logic.ts";
 
 const one = (v) => v.toFixed(1);
@@ -46,13 +46,34 @@ test("settle: never from nothing, never on an unchanged figure, never when reduc
   assert.equal(settlePlan(5, 6, one, true), "set");
 });
 
-test("tween starts at the previous value, overshoots slightly and ends exactly", () => {
-  const ease = cubicBezier(0.34, 1.3, 0.64, 1);
-  assert.equal(tweenValue(10, 20, 0, ease), 10);
-  assert.equal(tweenValue(10, 20, 1, ease), 20);
-  const peak = Math.max(...Array.from({ length: 101 }, (_, i) => ease(i / 100)));
-  assert.ok(peak > 1 && peak < 1.1, `peak ${peak}`);
+test("tween starts at the previous value and never leaves [from, to]", () => {
+  assert.equal(tweenValue(10, 20, 0, settleEase), 10);
+  assert.equal(tweenValue(10, 20, 1, settleEase), 20);
+  const overshooting = cubicBezier(0.34, 1.3, 0.64, 1);
+  for (const ease of [settleEase, overshooting]) {
+    for (const [a, b] of [[21.2, 22.9], [90, 100], [1.3, 0], [-2, 3]]) {
+      for (let i = 0; i <= 200; i++) {
+        const v = tweenValue(a, b, i / 200, ease);
+        assert.ok(v >= Math.min(a, b) && v <= Math.max(a, b), `${a}->${b} gave ${v}`);
+      }
+    }
+  }
   assert.ok(Math.abs(cubicBezier(0, 0, 1, 1)(0.3) - 0.3) < 1e-4);
+});
+
+test("flow playbackRate is the inverse of the clamped duration", () => {
+  assert.equal(flowRate(0), null);
+  assert.equal(flowRate(1.6), 1);
+  assert.equal(flowRate(20), 1 / FLOW_MIN_S);
+  assert.equal(flowRate(0.1), 1 / FLOW_MAX_S);
+});
+
+test("comfort meter band includes what the comfort word forgives", () => {
+  for (const t of [19.7, 21.3]) {
+    const m = comfortMeter(t, 20, 21, 0.3);
+    assert.ok(m.pos >= m.bandStart - 1e-9 && m.pos <= m.bandEnd + 1e-9, `${t}`);
+  }
+  assert.ok(comfortMeter(19.6, 20, 21, 0.3).pos < comfortMeter(19.6, 20, 21, 0.3).bandStart);
 });
 
 test("duration token parsing", () => {

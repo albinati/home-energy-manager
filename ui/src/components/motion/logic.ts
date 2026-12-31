@@ -14,6 +14,13 @@ export function flowDurationS(kw: number | null | undefined): number | null {
   return Math.max(FLOW_MIN_S, Math.min(FLOW_MAX_S, 1.6 / Math.abs(kw)));
 }
 
+/** playbackRate for a track whose CSS duration is FLOW_BASE_S (--dur-flow). */
+export const FLOW_BASE_S = 1;
+export function flowRate(kw: number | null | undefined): number | null {
+  const s = flowDurationS(kw);
+  return s == null ? null : FLOW_BASE_S / s;
+}
+
 // --------------------------------------------------------------------- gauges
 /** Position of `v` on a min..max scale, 0..100 (clamped); null when unknown. */
 export function gaugePct(v: number | null | undefined, min: number, max: number): number | null {
@@ -31,17 +38,19 @@ export interface ComfortMeter {
 const METER_PAD_C = 2;
 
 /** Meter around the comfort band [floor, ceiling]. No floor or no reading: no
- *  meter. No ceiling: the band is open to the top of the scale. */
+ *  meter. No ceiling: the band is open to the top of the scale. `tolerance`
+ *  widens the band by what the comfort word forgives, so the two agree. */
 export function comfortMeter(
   temp: number | null | undefined, floor: number | null | undefined, ceiling: number | null | undefined,
+  tolerance = 0,
 ): ComfortMeter | null {
   if (temp == null || floor == null || !Number.isFinite(temp) || !Number.isFinite(floor)) return null;
   const ceil = ceiling != null && Number.isFinite(ceiling) && ceiling > floor ? ceiling : null;
   const min = Math.min(floor - METER_PAD_C, temp);
   const max = Math.max((ceil ?? floor + METER_PAD_C) + METER_PAD_C, temp);
   return {
-    bandStart: gaugePct(floor, min, max) as number,
-    bandEnd: ceil != null ? (gaugePct(ceil, min, max) as number) : 100,
+    bandStart: gaugePct(floor - tolerance, min, max) as number,
+    bandEnd: ceil != null ? (gaugePct(ceil + tolerance, min, max) as number) : 100,
     pos: gaugePct(temp, min, max) as number,
   };
 }
@@ -76,9 +85,14 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t:
   };
 }
 
-/** Value at progress p (0..1) of a settle from `from` to `to`. */
+/** --ease-entrance: monotonic, ends at 1 and never passes it. */
+export const settleEase = cubicBezier(0.22, 1, 0.36, 1);
+
+/** Value at progress p (0..1) of a settle from `from` to `to`. Never outside
+ *  [from, to]: a figure that was not measured is never shown. */
 export function tweenValue(from: number, to: number, p: number, ease: (t: number) => number): number {
-  return p >= 1 ? to : from + (to - from) * ease(p);
+  if (p >= 1) return to;
+  return from + (to - from) * Math.max(0, Math.min(1, ease(p)));
 }
 
 /** A CSS duration token ("700ms", "0.7s") in ms; `fallback` when unreadable. */

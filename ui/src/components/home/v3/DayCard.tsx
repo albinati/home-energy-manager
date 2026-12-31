@@ -242,7 +242,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
                 {segs.map((s, i) => (
                   <span key={i} class={`hs-seg hs-seg--${s.tier}${isToday && nowF >= s.start && nowF < s.end ? " is-now" : ""}`} style={pos(s.start, s.end)}
                         title={`${FAIXA_WORD[s.tier]} ${s.startLocal}–${s.endLocal}${s.label ? ` · ${s.label}` : ""}`}>
-                    {fits(s.start, s.end) ? s.label : ""}
+                    {fits(s.start, s.end) ? <span class="hs-seg-t">{s.label}</span> : ""}
                   </span>
                 ))}
               </div>
@@ -270,7 +270,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
               <span class="hs-lane-label">Aquecer</span>
               <div class="hs-track">
                 {heatCells.map(({ a, b, cell }, i) => (
-                  <span key={i} class={`hs-seg hs-seg--heat-${cell!.mode}`} style={pos(a, b)} title={cell!.text}>{fits(a, b) ? cell!.text : ""}</span>
+                  <span key={i} class={`hs-seg hs-seg--heat-${cell!.mode}`} style={pos(a, b)} title={cell!.text}>{fits(a, b) ? <span class="hs-seg-t">{cell!.text}</span> : ""}</span>
                 ))}
               </div>
             </div>
@@ -283,7 +283,7 @@ export function DayCard({ now, fronts, holiday, boost }: {
                 {water.map((s, i) => (
                   <span key={i} class={`hs-seg ${s.warm && !holiday.tank ? "hs-seg--water" : "hs-seg--water-idle"}`}
                         style={pos(s.start, s.end)} title={holiday.tank ? "desligado" : s.text}>
-                    {fits(s.start, s.end) ? (holiday.tank ? "desligado" : s.text) : ""}
+                    {fits(s.start, s.end) ? <span class="hs-seg-t">{holiday.tank ? "desligado" : s.text}</span> : ""}
                   </span>
                 ))}
               </div>

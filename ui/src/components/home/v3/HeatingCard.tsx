@@ -8,7 +8,7 @@ import {
   simulateProposeOptimization,
 } from "../../../lib/endpoints";
 import type { CockpitNow, PlanFrontsResponse, SimulateBatchResponse } from "../../../lib/types";
-import { casaTile, comfortBand, currentWindow, fmt, holidayFlags, isAway, num, tierOf } from "../simple/logic.ts";
+import { casaTile, COMFORT_TOL_C, comfortBand, currentWindow, fmt, holidayFlags, isAway, num, tierOf } from "../simple/logic.ts";
 import {
   CEILING_KEY, SETPOINT_KEY, VERDICTS, comfortWord, errorMessage, feedbackMessage, peakRow, previewText,
   draftSettled, pumpLine, roomChips, runApply, setpointBounds, stepSetpoint, stepperHidden, targetsLine, type Verdict,
@@ -56,7 +56,7 @@ export function HeatingCard({ now, fronts, onChanged }: {
   // The stepper already shows the day target to admins: every number once.
   const stepperShown = isAdmin && !hidden && h?.setpoint_c != null;
   const meta = targetsLine(h?.setpoint_c, h?.night_floor_c, stepperShown);
-  const meter = hol.climate || !band ? null : comfortMeter(tempC, band.floor, band.ceil);
+  const meter = hol.climate || !band ? null : comfortMeter(tempC, band.floor, band.ceil, COMFORT_TOL_C);
 
   return (
     <section class="hs-tile hv3-heat" aria-label="Aquecimento">

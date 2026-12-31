@@ -66,6 +66,8 @@ export default function Landing() {
   const data = now.data;
   const f = fronts.data;
   const nowMs = Date.parse(data.now_utc);
+  // Same threshold as the AlertStrip connection chip: nothing "live" keeps moving.
+  const pausedMs = now.failCount >= 2 && now.lastFetchAt != null ? Date.now() - now.lastFetchAt : null;
   const holiday = holidayFlags(data);
   // An unreachable /status/alerts must not read as "Tudo normal".
   const chips: Chip[] = alerts.error && !alerts.data
@@ -78,13 +80,13 @@ export default function Landing() {
     <div class="hs">
       <h1 class="sr-only">Casa</h1>
       <StatusLine chips={chips} text={buildStatus({ now: data, fronts: f })} />
-      <AgoraFlow now={data} />
+      <AgoraFlow now={data} pausedMs={pausedMs} />
       <DayCard now={data} fronts={f} holiday={holiday} boost={boost.data} />
 
       <div class="hv3-cards">
-        <BatteryCard now={data} fronts={f} health={{ in_sync: alerts.data?.fox_drift?.in_sync, actuation_stale: alerts.data?.actuation?.fox?.stale }} />
+        <BatteryCard now={data} pausedMs={pausedMs} fronts={f} health={{ in_sync: alerts.data?.fox_drift?.in_sync, actuation_stale: alerts.data?.actuation?.fox?.stale }} />
         <HeatingCard now={data} fronts={f} onChanged={() => fronts.refresh()} />
-        <WaterCard now={data} fronts={f} nowMs={nowMs} tz={data.planner_tz} boost={boost}
+        <WaterCard now={data} paused={pausedMs != null} fronts={f} nowMs={nowMs} tz={data.planner_tz} boost={boost}
                    onChanged={() => { void now.refresh(); void fronts.refresh(); }} />
       </div>
 

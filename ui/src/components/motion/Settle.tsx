@@ -1,9 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { reducedMotion } from "../../lib/motion";
-import { cubicBezier, parseDurationMs, settlePlan, tweenValue } from "./logic";
-
-// --ease-lock (tokens.css): the ~2% overshoot reserved for focal numbers.
-const easeLock = cubicBezier(0.34, 1.3, 0.64, 1);
+import { parseDurationMs, settleEase, settlePlan, tweenValue } from "./logic";
 
 /** A focal number that settles from its previous value when it changes. The
  *  tween writes one text node; Preact does not re-render per frame. */
@@ -31,7 +28,7 @@ export function Settle({ value, format, class: cls }: {
     const step = (now: number) => {
       t0 ??= now;
       const p = Math.min(1, (now - t0) / dur);
-      write(tweenValue(from, next, p, easeLock));
+      write(tweenValue(from, next, p, settleEase));
       if (p < 1) raf.current = requestAnimationFrame(step);
     };
     raf.current = requestAnimationFrame(step);

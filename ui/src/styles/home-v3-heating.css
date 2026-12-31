@@ -10,7 +10,7 @@
 /* comfort-band meter: the band comes from the plan's own floor / ceiling */
 .hv3-meter { position: relative; overflow-x: clip; overflow-clip-margin: 2px; height: 10px; border-radius: var(--radius-pill); background: var(--bg-card-3); }
 .hv3-meter-band { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ok) 45%, transparent); }
-.hv3-meter-now { position: absolute; inset: 0; transition: transform var(--dur-slow) var(--ease-lock); }
+.hv3-meter-now { position: absolute; inset: 0; transition: transform var(--dur-slow) var(--ease-entrance); }
 .hv3-meter-now i { position: absolute; left: -2px; top: -4px; bottom: -4px; width: 4px; border-radius: 2px; background: var(--text); }
 .hv3-meter-scale { display: flex; justify-content: space-between; margin-top: var(--space-1); font-size: var(--font-2xs); color: var(--text-mute); }
 
@@ -34,7 +34,7 @@
 .hv3-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .hv3-lab { font-size: var(--font-sm); color: var(--text-dim); }
 .hv3-val { min-width: 4.5rem; text-align: center; font-variant-numeric: tabular-nums; }
-.hv3-on { background: var(--bg-card-3); color: var(--text); }
+.hv3-on { background: var(--bg-card-3); color: var(--text); border-color: var(--text-mute); }
 .hv3-ok { margin: 0; font-size: var(--font-sm); color: var(--ok); line-height: 1.45; }
 .hv3-note { margin: 0; font-size: var(--font-xs); color: var(--text-mute); line-height: 1.5; }
 .hv3-warn { color: var(--warn); }

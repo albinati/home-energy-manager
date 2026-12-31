@@ -22,9 +22,10 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   (lazy chunk), `@preact/signals`, plain CSS + custom properties (no Tailwind,
   no CSS-in-JS). Served by nginx in a separate `hem-ui` container.
 - **Routes:**
-  - `/` Home v2 (#879): status line, three tiles (Casa, Água quente, Bateria),
-    money (today + Octopus bill), ONE band strip (tariff / grid / heating /
-    water lanes), house mode (admin).
+  - `/` Home v3 (#897, #963): status line, "Agora" (flow tracks + the house
+    figure), "O dia" (sol / bateria / consumo chart with tariff, heating and water
+    lanes), Bateria / Aquecimento / Água quente cards, money (today + Octopus
+    bill), house mode (admin).
   - `/insights` recommendations ("O que fazer"), the week (bill, energy per
     band, solar, battery arbitrage) and the house (cooling/heating rates);
     detailed charts and the fair-tariff comparison sit behind each tile's
@@ -114,9 +115,12 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   from the header icon + the focal-number tint, never the card border.
 - **Radius:** `--radius-sm 6px` (buttons/inputs), `--radius 10px` (modals/tabs),
   `--radius-lg 18px` (cards/hero), `--radius-pill 999px` (pills/segmented controls).
-- **Hover:** elevation lift (translateY -2px) + stronger shadow + the pointer
-  highlight. Never a color flip. Buttons press to 0.97.
-- **Fixed overlays stay outside cards:** a lifted card is a containing block, so
+- **Hover:** cards get a stronger shadow + the pointer highlight. They do NOT
+  move (a card that slides away from a resting pointer jitters). Never a color
+  flip. Buttons press to 0.97.
+- **Touch:** every control reaches a 44px hit box on `pointer: coarse` through an
+  invisible overlay (base.css); desktop density does not change.
+- **Fixed overlays stay outside cards:** a transformed card is a containing block, so
   modals render as siblings of the card, not inside it.
 - **Focus:** 2px solid outline, 2px offset (global `:focus-visible`).
 - **Mobile rule (from brief):** 50/50 rows stack to full-width; full-width charts
@@ -129,26 +133,28 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
 - **Tokens:** `--dur-enter 420ms`, `--stagger-step 40ms`, `--dur-press 120ms`,
   `--dur-fast 140ms`, `--dur-med 220ms`, `--dur-slow 700ms`, `--dur-draw 1400ms`,
   loops `--dur-loop` (charging sheen), `--dur-wave` (tank), `--dur-ambient`;
-  `--ease-entrance` (card rise, fills, now-line), `--ease-lock` (~2% overshoot:
-  focal numbers and thumbs).
-- **What moves:** flow tracks (speed = 1.6/kW s, clamped 0.45–2.4 s; still and
-  dimmed at ~0 kW or on stale Fox data; reversed when energy goes into the
+  `--ease-entrance` (card rise, fills, now-line, settling numbers),
+  `--ease-lock` (~2% overshoot: thumbs only, never a measured value).
+- **What moves:** flow tracks (speed = 1.6/kW s per dot, clamped 0.45–2.4 s, set
+  as `playbackRate` so the phase never jumps; reversed when energy goes into the
   device); focal numbers settle from the previous value when the displayed text
-  changes (never from zero, never on an unchanged poll, clamped to their physical
-  range); the "O dia" curves draw in once and the now-line glides; battery sheen
-  only while charging; tank surface only while heating; sliding thumbs on the
-  nav, house mode and Hoje/Amanhã.
+  changes (never from zero, never on an unchanged poll, never outside
+  [previous, new]); the "O dia" curves draw in once and the now-line glides;
+  battery sheen only while charging; tank ripple only while below target and
+  heating; sliding thumbs on the nav, house mode and Hoje/Amanhã.
+- **Live means live:** tracks (dimmed), sheen and ripple stop on stale Fox data
+  or when the cockpit poll has failed twice, and the "(há N min)" marker shows.
 - **Not moved:** money (an in-between figure was never measured).
 - **Only `transform`, `opacity`, `background-position`** (plus the one-off
   `clip-path` draw-in). No per-frame Preact re-render: a tween writes one text
   node, the pointer highlight writes two CSS variables from one listener.
 - **Nothing starts hidden:** card entrance is a short rise, no fade.
-- **Reduce motion:** `lib/motion.ts` is the single gate (`hem.motion`: `on`
-  default, `auto` follows the OS, `off`). Under it every CSS animation and
-  transition collapses (delays too) and script motion jumps to the end state.
-  There is no on-screen switch yet.
-- **Rule:** durations come from the token scale; the one computed value is the
-  flow-track speed (`--flow-dur`).
+- **Reduce motion:** `lib/motion.ts` is the single gate (`hem.motion`: default
+  `auto` follows the OS `prefers-reduced-motion` and reacts to its changes; an
+  explicit `on` / `off` wins). Under it every CSS animation and transition
+  collapses (delays too) and script motion jumps to the end state. There is no
+  on-screen switch yet (planned for Settings, story B).
+- **Rule:** durations come from the token scale.
 
 ## Effects
 - `--shadow: 0 1px 1px /50%, 0 12px 32px /50%` (dark); `--shadow-lg` larger.

@@ -248,9 +248,9 @@
   flex-shrink: 0;
 }
 .batch-stage.is-active .batch-stage-num {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--text-on-accent);
-  border-color: var(--accent);
+  border-color: var(--accent-fill);
   box-shadow: var(--glow-accent);
 }
 .batch-stage.is-done .batch-stage-num {

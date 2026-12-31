@@ -44,20 +44,21 @@ a:hover {
   text-decoration: underline;
 }
 
-/* ── cards: pointer-follow highlight + lift (#963) ────────────────────────
+/* ── cards: pointer-follow highlight + hover shadow (#963) ────────────────────────
  * --mx/--my are written by components/motion/spotlight.ts (one delegated
  * listener, no re-render). */
 :is(.hs-card, .hs-tile, .hv3-batt) {
   box-shadow: var(--shadow-card);
-  transition: transform var(--dur-med) var(--ease-entrance), box-shadow var(--dur-med);
+  transition: box-shadow var(--dur-med);
   animation: card-rise var(--dur-enter) var(--ease-entrance) backwards;
 }
 :is(.hs-card, .hs-tile, .hv3-batt)[data-spot] {
   background-image: radial-gradient(18rem circle at var(--mx) var(--my), var(--spot), transparent 70%);
 }
 @media (hover: hover) {
-  :is(.hs-card, .hs-tile, .hv3-batt):hover { transform: translateY(-2px); box-shadow: var(--shadow-card-lift); }
+  :is(.hs-card, .hs-tile, .hv3-batt):hover { box-shadow: var(--shadow-card-lift); }
 }
+/* no translate on hover: a card that moves away from a resting pointer jitters */
 /* transform only: nothing is ever hidden while it waits its turn */
 @keyframes card-rise { from { transform: translateY(var(--space-3)); } }
 :is(.hs, .hv3-cards) > :nth-child(2) { animation-delay: var(--stagger-step); }
@@ -161,11 +162,10 @@ code, pre {
 
 /* Reduced motion — disable all entrance/ambient/loop motion; final state is
  * instant. Number tweens snap (components/motion/Settle.tsx) and the card
- * highlight stops following (spotlight.ts). Hover lift is kept but capped to
- * 1px (non-vestibular, aids affordance). */
+ * highlight stops following (spotlight.ts). Home cards never move on hover. */
 /* Reduce-motion is driven by the `.hem-reduce-motion` html class (set from the
-   in-app motion preference, default ON) — NOT the raw OS media query — so the
-   override can win. See src/lib/motion.ts. */
+   in-app motion preference, default "auto" = follow the OS) — NOT the raw media
+   query — so an explicit "on" can win. See src/lib/motion.ts. */
 :root.hem-reduce-motion *,
 :root.hem-reduce-motion *::before,
 :root.hem-reduce-motion *::after {
@@ -179,7 +179,6 @@ code, pre {
 :root.hem-reduce-motion .widget { animation: none !important; opacity: 1 !important; transform: none !important; }
 :root.hem-reduce-motion .widget:hover { transform: translateY(-1px); }
 :root.hem-reduce-motion body::before { animation: none !important; }
-:root.hem-reduce-motion :is(.hs-card, .hs-tile, .hv3-batt):hover { transform: translateY(-1px); }
 :root.hem-reduce-motion :is(button, .btn):active { transform: none; }
 
 /* Touch targets (WCAG 2.5.5/2.5.8) — the compact chrome controls (28–32px
@@ -201,4 +200,17 @@ code, pre {
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
+  /* Home's text controls (31-39px tall): same invisible overlay */
+  .btn, .dc-seg button, .dc-chip, .hs-seg-btn, .admin-badge { position: relative; }
+  .btn::after, .dc-seg button::after, .dc-chip::after, .hs-seg-btn::after, .admin-badge::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  /* wrapped rows need room so one halo does not eat the next */
+  .hv3-line { row-gap: var(--space-4); }
 }

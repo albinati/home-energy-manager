@@ -444,6 +444,9 @@ export function comfortBand(
   return { floor, ceil: h.ceiling_c };
 }
 
+/** How far outside the band a reading may sit and still read "confortável". */
+export const COMFORT_TOL_C = 0.3;
+
 export function casaTile(now: CockpitNow, fronts: PlanFrontsResponse | null): TileText {
   const h = fronts?.heating && !fronts.heating.error ? fronts.heating : null;
   const tariff = fronts?.tariff && !fronts.tariff.error ? fronts.tariff : null;
@@ -456,8 +459,8 @@ export function casaTile(now: CockpitNow, fronts: PlanFrontsResponse | null): Ti
     const setp = h.setpoint_c;
     const { floor, ceil } = comfortBand(now, h, tariff);
     if (off) { meaning = "Aquecimento desligado (modo férias)"; tone = "dim"; }
-    else if (floor != null && t < floor - 0.3) { meaning = `Frio · abaixo de ${num(floor)}`; tone = "warn"; }
-    else if (ceil != null && t > ceil + 0.3) { meaning = `Quente · acima de ${num(ceil)}`; tone = "warn"; }
+    else if (floor != null && t < floor - COMFORT_TOL_C) { meaning = `Frio · abaixo de ${num(floor)}`; tone = "warn"; }
+    else if (ceil != null && t > ceil + COMFORT_TOL_C) { meaning = `Quente · acima de ${num(ceil)}`; tone = "warn"; }
     else {
       tone = "ok";
       meaning = `Confortável · meta ${setp != null ? num(setp) : "—"}${h.night_floor_c != null ? `, mínimo ${num(h.night_floor_c)} à noite` : ""}`;
@@ -600,8 +603,14 @@ export function batteryRunway(
 }
 
 const FOX_STALE_S = 300;
-/** " (há N min)" when the Fox reading is older than 5 min, else "". */
-export function agoraStale(now: CockpitNow): string {
+/** " (há N min)" when the Fox reading is older than 5 min, else "".
+ *  `pausedMs` (non-null = the live poll is dead) is the time since the last good
+ *  response: the age inside that response is frozen, so it is added on. */
+export function agoraStale(now: CockpitNow, pausedMs?: number | null): string {
+  if (pausedMs != null) {
+    const min = Math.max(1, Math.floor(((now.freshness?.fox?.age_s ?? 0) + pausedMs / 1000) / 60));
+    return min >= 60 ? ` (há ${Math.floor(min / 60)} h)` : ` (há ${min} min)`;
+  }
   const age = now.freshness?.fox?.age_s;
   const stale = now.freshness?.fox?.stale === true;
   if (age == null || !(age > FOX_STALE_S)) return stale && age != null ? ` (há ${Math.max(1, Math.floor(age / 60))} min)` : "";

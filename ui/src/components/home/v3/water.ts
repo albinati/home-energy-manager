@@ -57,6 +57,15 @@ export function waterHead(
     : { tank, state: "holding", text: `meta ${c0(target)} °C`, target };
 }
 
+/** Does the tank surface move? Only while heat is really going in: below the
+ *  target, in a heating or boost state, on live data. */
+export function tankMoving(
+  state: WaterState, tank: number | null, target: number | null, paused = false,
+): boolean {
+  if (paused || tank == null || target == null || !(tank < target)) return false;
+  return state === "heating" || state === "boost";
+}
+
 /** "Depois" row. aguaTile().next is "Próximo: 16:00 baixa para 37 ..."; the row
  *  label already says what it is, so the prefix goes. While a boost holds the
  *  tank the planned step is NOT what happens next, so say that instead. */

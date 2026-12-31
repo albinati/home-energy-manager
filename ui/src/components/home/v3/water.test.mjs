@@ -1,7 +1,7 @@
 // Unit tests for the Home v3 "Água quente" pure helpers. Run: `npm test`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { barPct, waterHead, afterRow, legionellaRow, boostView, confirmCopy, confirmCopyFromDiff, bandText, hhmm } from "./water.ts";
+import { barPct, waterHead, afterRow, legionellaRow, boostView, confirmCopy, confirmCopyFromDiff, bandText, hhmm, tankMoving } from "./water.ts";
 
 const NOW = Date.parse("2026-10-07T13:30:00Z"); // 14:30 BST
 const win = (kind, s, e, t) => ({ kind, start_utc: s, end_utc: e, start_local: "", end_local: "", tank_target_c: t });
@@ -127,4 +127,13 @@ test("confirmCopyFromDiff: the backend hold_until_utc wins over the client estim
   assert.match(c, /até 18:45\)/);
   assert.doesNotMatch(c, /99:99/);
   assert.match(confirmCopyFromDiff(st, { after: {} }, "18:30", undefined), /até 18:30\)/);
+});
+
+test("tank surface moves only below target, heating or boost, on live data", () => {
+  assert.equal(tankMoving("boost", 47, 50), true);
+  assert.equal(tankMoving("boost", 50, 50), false);
+  assert.equal(tankMoving("heating", 40, 47), true);
+  assert.equal(tankMoving("holding", 40, 47), false);
+  assert.equal(tankMoving("boost", 47, 50, true), false);
+  assert.equal(tankMoving("boost", null, 50), false);
 });

@@ -24,7 +24,7 @@
   content: ""; position: absolute; top: 0; bottom: 0; right: 0; left: calc(-1 * var(--dot-step));
   background-image: radial-gradient(circle, var(--flow) 2.5px, transparent 3px);
   background-size: var(--dot-step) 100%;
-  animation: dc-flow var(--flow-dur, 1s) linear infinite;
+  animation: dc-flow var(--dur-flow) linear infinite;
 }
 .dc-track.is-reverse::before { animation-direction: reverse; }
 .dc-row.is-still .dc-track::before { animation-play-state: paused; }
@@ -100,7 +100,7 @@
 
 /* "now": one vertical line over lanes + chart (not the ruler); --f = day fraction
  * (0..1). The wrapper spans the track and slides by transform, so the line glides. */
-.dc-now { position: absolute; top: 0; bottom: 0; left: var(--lw); right: 0; overflow: clip; pointer-events: none; }
+.dc-now { position: absolute; top: 0; bottom: 0; left: var(--lw); right: 0; overflow: clip; pointer-events: none; z-index: 1; }
 .dc-now i {
   position: absolute; inset: 0;
   transform: translateX(calc(var(--f) * 100%));
@@ -108,11 +108,19 @@
 }
 .dc-now i::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px;
-  background: var(--text); opacity: 0.8; border-radius: 1px;
-  box-shadow: 0 0 10px color-mix(in srgb, var(--text) 45%, transparent);
+  background: var(--text); opacity: 0.55; border-radius: 1px;
+}
+/* lane labels sit above the line, on a chip of their own segment colour, so the
+ * line stops short of the text instead of crossing it */
+.hs-seg-t {
+  position: relative; z-index: 2; pointer-events: none;
+  padding: 0 var(--space-1); border-radius: var(--radius); background: var(--seg-bg);
+  /* a box of its own, so it truncates itself (the chip would cover the parent's "…") */
+  display: inline-block; vertical-align: middle; line-height: 1.6;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 /* the band we are in */
-.hs-seg.is-now { box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 3px var(--text), 0 0 14px color-mix(in srgb, var(--text) 30%, transparent); z-index: 1; }
+.hs-seg.is-now { box-shadow: inset 0 0 0 2px var(--text), inset 0 0 0 4px var(--bg-card); }
 /* first paint: the curves are revealed left to right, once */
 .dc-draw { animation: dc-draw var(--dur-draw) var(--ease-entrance) backwards; }
 @keyframes dc-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
