@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { POLL_TIMEOUT_MS, POLL_STALE_MS, pollPaused } from "./conn.ts";
-import { getCockpitNow } from "./endpoints.ts";
+import { FIRST_TIMEOUT_MS, POLL_TIMEOUT_MS, POLL_STALE_MS, pollPaused } from "./conn.ts";
+import { cockpitPoller, getCockpitNow } from "./endpoints.ts";
 
 test("paused after two failures, or one failure on old data", () => {
   const now = 100_000;
@@ -24,8 +24,30 @@ test("a hung request is aborted, so the pause comes within a bounded time", asyn
     init.signal.addEventListener("abort", () => { clearTimeout(keepAlive); rej(init.signal.reason); });
   });
   try {
-    await assert.rejects(getCockpitNow(), { name: "TimeoutError" });
+    await assert.rejects(getCockpitNow(), { message: "o servidor demorou demais para responder" });
     assert.deepEqual(asked, [POLL_TIMEOUT_MS]);
+  } finally {
+    AbortSignal.timeout = realTimeout;
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("patient until the page has data, 8 s after that", async () => {
+  const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  let ok = false;
+  AbortSignal.timeout = (ms) => { asked.push(ms); return realTimeout(5_000); };
+  globalThis.fetch = async () => (ok
+    ? { ok: true, json: async () => ({}) }
+    : { ok: false, status: 503, statusText: "x", text: async () => "" });
+  try {
+    const poll = cockpitPoller();
+    await assert.rejects(poll());
+    ok = true;
+    await poll();
+    await poll();
+    assert.deepEqual(asked, [FIRST_TIMEOUT_MS, FIRST_TIMEOUT_MS, POLL_TIMEOUT_MS]);
   } finally {
     AbortSignal.timeout = realTimeout;
     globalThis.fetch = realFetch;

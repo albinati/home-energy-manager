@@ -7,12 +7,12 @@ import { Settle } from "../motion/Settle";
 import { Icon } from "../common/Icon";
 import {
   END_RANGE, START_RANGE, TARGET_MAX_C, TARGET_MIN_C, WARMUP_END_KEY, WARMUP_START_KEY, WARMUP_TARGET_KEY,
-  dayStrip, hourLabel, minuteLabel, morningCopy, stripAlt, stripTicks, tariffLane, validateMorning,
+  boostLine, commandedTarget, dayStrip, hourLabel, minuteLabel, morningCopy, stripAlt, stripTicks, tariffLane, validateMorning,
   type Morning, type StripSegment,
 } from "./morning.ts";
 
-/** The reheat differential the #961 copy quotes, used only until the live
- *  calibrated one (/dhw/boost) has loaded. */
+/** The reheat differential the #961 copy quotes, used while the live calibrated
+ *  one (/dhw/boost) is not available: still loading, or the request failed. */
 const COPY_DIFFERENTIAL_C = 6;
 const BAR_MIN_C = 30;
 const BAR_MAX_C = 60;
@@ -24,7 +24,7 @@ const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).get("mo
 
 const BAND_CLASS: Record<string, string> = { band_cheap: "cheap", band_day: "day", band_peak: "peak" };
 
-export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, normalTargetC, preset, daikinMode }: {
+export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, normalTargetC, preset, daikinMode, revision }: {
   /** pending-or-committed settings */
   value: Morning;
   dirty: boolean;
@@ -35,22 +35,26 @@ export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, no
   normalTargetC: number | null;
   preset: string;
   daikinMode: string;
+  /** bumped on every successful apply: the plan is read again */
+  revision: number;
 }) {
   const fronts = useFetch(async () => {
     if (import.meta.env.DEV && MOCK) return (await import("../../lib/mock/planFronts")).MOCK_PLAN_FRONTS;
     return getPlanFronts();
-  }, []);
+  }, [revision]);
   const boost = useFetch(async () => {
     if (import.meta.env.DEV && MOCK) return (await import("../../lib/mock/dhwBoost")).mockDhwBoost();
     return getDhwBoost();
-  }, []);
+  }, [revision]);
 
   const on = value.target !== 0;
   const lastOn = useRef<number | null>(null);
-  if (on) lastOn.current = value.target;
+  // the whole degree the server will command
+  const target = commandedTarget(value.target);
+  if (on) lastOn.current = target;
   // Turning it on proposes the last target, else the house's own normal target.
   const proposal = lastOn.current
-    ?? Math.max(TARGET_MIN_C, Math.min(TARGET_MAX_C, normalTargetC ?? TARGET_MIN_C));
+    ?? commandedTarget(Math.max(TARGET_MIN_C, Math.min(TARGET_MAX_C, normalTargetC ?? TARGET_MIN_C)));
 
   const error = validateMorning(value);
   const f = fronts.data;
@@ -81,19 +85,19 @@ export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, no
         <div class="mw-target">
           <div class="mw-target-head">
             <label for="mw-target" class="mw-label">Meta de manhã</label>
-            <span class="mw-big"><Settle value={value.target} format={int} /> °C</span>
+            <span class="mw-big"><Settle value={target} format={int} /> °C</span>
           </div>
           <div class="mw-slider">
             <button type="button" class="set-step-btn" aria-label="Diminuir meta de manhã"
-                    disabled={value.target <= TARGET_MIN_C}
-                    onClick={() => onChange(WARMUP_TARGET_KEY, Math.max(TARGET_MIN_C, value.target - 1))}>−</button>
-            <input id="mw-target" type="range" class="slider-input-range" min={TARGET_MIN_C} max={TARGET_MAX_C} step={0.5}
-                   value={value.target}
-                   style={{ "--fill": `${Math.max(0, Math.min(100, ((value.target - TARGET_MIN_C) / (TARGET_MAX_C - TARGET_MIN_C)) * 100))}%` }}
+                    disabled={target <= TARGET_MIN_C}
+                    onClick={() => onChange(WARMUP_TARGET_KEY, Math.max(TARGET_MIN_C, target - 1))}>−</button>
+            <input id="mw-target" type="range" class="slider-input-range" min={TARGET_MIN_C} max={TARGET_MAX_C} step={1}
+                   value={target}
+                   style={{ "--fill": `${Math.max(0, Math.min(100, ((target - TARGET_MIN_C) / (TARGET_MAX_C - TARGET_MIN_C)) * 100))}%` }}
                    onInput={(e) => onChange(WARMUP_TARGET_KEY, Number((e.currentTarget as HTMLInputElement).value))} />
             <button type="button" class="set-step-btn" aria-label="Aumentar meta de manhã"
-                    disabled={value.target >= TARGET_MAX_C}
-                    onClick={() => onChange(WARMUP_TARGET_KEY, Math.min(TARGET_MAX_C, value.target + 1))}>+</button>
+                    disabled={target >= TARGET_MAX_C}
+                    onClick={() => onChange(WARMUP_TARGET_KEY, Math.min(TARGET_MAX_C, target + 1))}>+</button>
           </div>
         </div>
       )}
@@ -128,23 +132,24 @@ export function MorningWarmupCard({ value, dirty, onChange, onRevert, errors, no
       {afterWarmup && <p class="mw-note">O fim precisa ser antes do aquecimento do dia ({hourLabel(warmupHour as number)}); assim não há aquecimento de manhã.</p>}
       {daikinMode === "passive" && <p class="mw-note">O HEM está só observando a Daikin: nada disso é enviado à bomba.</p>}
 
-      <DayStrip segs={segs} lane={lane} loading={fronts.loading && !f} planMissing={!fronts.loading && !tk} preview={dirty} />
+      <DayStrip segs={segs} lane={lane} boost={boostLine(boost.data, tz)} loading={fronts.loading && !f} planMissing={!fronts.loading && !tk} preview={dirty} />
 
       {dirty && <button type="button" class="set-link mw-revert" onClick={onRevert}><Icon name="revert" size={14} />Desfazer nesta seção</button>}
     </section>
   );
 }
 
-function DayStrip({ segs, lane, loading, planMissing, preview }: {
+function DayStrip({ segs, lane, boost, loading, planMissing, preview }: {
   segs: StripSegment[];
   lane: { from: number; to: number; key: string }[];
+  boost: string | null;
   loading: boolean;
   planMissing: boolean;
   preview: boolean;
 }) {
   return (
     <div class="mw-strip">
-      <p class="mw-eyebrow">Meta do tanque hoje</p>
+      <p class="mw-eyebrow">Meta do tanque ao longo do dia</p>
       {loading && <p class="mw-muted">Carregando o plano…</p>}
       {!loading && (
         <>
@@ -177,11 +182,12 @@ function DayStrip({ segs, lane, loading, planMissing, preview }: {
               </span>
             ))}
           </div>
+          {boost && <p class="mw-note">{boost}</p>}
           {lane.length > 0 && <p class="mw-legend">Faixa de baixo: verde = barata, cinza = dia, laranja = pico.</p>}
           <p class="mw-legend">
             {planMissing
               ? "O plano do resto do dia não está disponível agora; aparece só a janela da manhã."
-              : "Manhã pelos ajustes, resto pelo plano de hoje. Trechos sem dado ficam em branco."}
+              : "Manhã como está nos ajustes (não é o registro do que já aconteceu), resto pelo plano de hoje. Trechos sem dado ficam em branco."}
             {preview ? " Prévia com alterações ainda não aplicadas." : ""}
           </p>
         </>

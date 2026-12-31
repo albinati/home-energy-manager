@@ -162,7 +162,9 @@ rationale + the rules. When they disagree, fix the drift, don't fork the values.
   energy bar draws in once; "ver mais" turns its chevron and the detail rises.
 - **Live means live:** tracks (dimmed), sheen and ripple stop on stale Fox data,
   or when the cockpit poll has failed twice, or once with data 15 s old (a hung
-  request is aborted after 8 s), and the "(há N min)" marker shows.
+  request is aborted after 8 s, or 30 s before the first response), and the
+  "(há N min)" marker shows. A failed `/status/alerts` keeps the last chips and
+  adds "Status indisponível": silence would read as healthy.
 - **Not moved:** money (an in-between figure was never measured).
 - **Only `transform`, `opacity`, `background-position`** (plus the one-off
   `clip-path` draw-in). No per-frame Preact re-render: a tween writes one text

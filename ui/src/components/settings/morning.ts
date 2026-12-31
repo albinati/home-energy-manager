@@ -31,6 +31,24 @@ export function validateMorning({ target, start, end }: Morning): string | null 
   return null;
 }
 
+/** The server commands `int(round(target))` (src/dhw_policy.py). Python rounds
+ *  halves to even (46.5 -> 46), so this does too: show what will be commanded. */
+export function commandedTarget(c: number): number {
+  const r = Math.round(c);
+  return r - c === 0.5 && r % 2 !== 0 ? r - 1 : r;
+}
+
+/** An active "banho extra" (/dhw/boost) suspends the plan's tank targets. */
+export function boostLine(
+  st: { active: boolean; boost_target_c: number | null; until_utc: string | null } | null | undefined,
+  tz: string,
+): string | null {
+  if (!st?.active) return null;
+  const until = st.until_utc ? localStamp(st.until_utc, tz) : null;
+  const meta = st.boost_target_c != null ? `: meta ${deg(st.boost_target_c)} °C` : "";
+  return `Banho extra ativo${meta}${until ? ` até ${minuteLabel(until.min)}` : ""}. As metas do plano acima ficam suspensas até ${until ? "lá" : "ele acabar"}.`;
+}
+
 export const hourLabel = (h: number): string => `${String(h).padStart(2, "0")}:00`;
 
 // ------------------------------------------------------------------ day strip
@@ -119,7 +137,9 @@ export function dayStrip(input: {
     }
   }
   if (morning && morning.target > 0 && validateMorning(morning) == null) {
-    segs = paint(segs, { from: morning.start * 60, to: morning.end * 60, target: morning.target, source: "settings" });
+    segs = paint(segs, {
+      from: morning.start * 60, to: morning.end * 60, target: commandedTarget(morning.target), source: "settings",
+    });
   }
   // join neighbours that say the same thing
   return segs.reduce<StripSegment[]>((out, s) => {
@@ -171,8 +191,9 @@ export function stripTicks(segs: StripSegment[]): number[] {
  *  reheats past its differential, so the tank wakes between target − diff and
  *  target, and nothing happens if it is already inside that band. */
 export function morningCopy(m: Morning, differentialC: number): string {
-  const low = m.target - differentialC;
-  return `Das ${hourLabel(m.start)} às ${hourLabel(m.end)} a meta do tanque é ${deg(m.target)} °C. `
+  const target = commandedTarget(m.target);
+  const low = target - differentialC;
+  return `Das ${hourLabel(m.start)} às ${hourLabel(m.end)} a meta do tanque é ${deg(target)} °C. `
     + `O tanque pode amanhecer até uns ${deg(differentialC)} °C abaixo da meta, porque a bomba só volta a aquecer quando a diferença passa disso: `
-    + `entre uns ${deg(low)} e ${deg(m.target)} °C. Se ele já estiver dentro dessa faixa, não faz nada.`;
+    + `entre uns ${deg(low)} e ${deg(target)} °C. Se ele já estiver dentro dessa faixa, não faz nada.`;
 }

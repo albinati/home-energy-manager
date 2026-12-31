@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayStrip, morningCopy, stripAlt, stripTicks, tariffLane, validateMorning } from "./morning.ts";
+import { boostLine, commandedTarget, dayStrip, morningCopy, stripAlt, stripTicks, tariffLane, validateMorning } from "./morning.ts";
 
 const ok = { target: 47, start: 4, end: 7 };
 const tz = "Europe/London";
@@ -75,4 +75,18 @@ test("copy keeps the #961 promise: a band below the target, and nothing inside i
   assert.match(c, /entre uns 41 e 47 °C/);
   assert.match(c, /não faz nada/);
   assert.match(c, /Das 04:00 às 07:00/);
+});
+
+test("whole degrees, rounded as the server rounds (half to even)", () => {
+  assert.deepEqual([46.4, 46.5, 47.5, 46.6, 49.5].map(commandedTarget), [46, 46, 48, 47, 50]);
+  const m = { target: 46.5, start: 4, end: 7 };
+  assert.match(morningCopy(m, 6), /é 46 °C\..*entre uns 40 e 46 °C/);
+  assert.equal(dayStrip({ date, tz, windows: null, morning: m })[0].target, 46);
+});
+
+test("an active banho extra is said out loud; none otherwise", () => {
+  const st = { active: true, boost_target_c: 50, until_utc: "2026-10-07T17:30:00Z" };
+  assert.match(boostLine(st, tz), /meta 50 °C até 18:30.*suspensas/);
+  assert.equal(boostLine({ ...st, active: false }, tz), null);
+  assert.equal(boostLine(null, tz), null);
 });

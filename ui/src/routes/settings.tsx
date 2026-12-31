@@ -18,6 +18,7 @@ import { MotionControl } from "../components/settings/MotionControl";
 import {
   MORNING_KEYS, WARMUP_END_KEY, WARMUP_START_KEY, WARMUP_TARGET_KEY, validateMorning,
 } from "../components/settings/morning.ts";
+import { commitApplied } from "../components/settings/applyFlow.ts";
 import {
   VISIBLE_GROUPS, ADVANCED_GROUPS, labelFor, filterAdvanced, modeLine, safetyFlagText, isGenericSummary,
   parseApiError,
@@ -53,6 +54,10 @@ export default function Settings() {
   const settings = useFetch(loadSettings, []);
   const [pending, setPending] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
+  // Inputs are locked from "Aplicar" until the stored values are re-read.
+  const [applying, setApplying] = useState(false);
+  // Bumped on every successful apply so the plan views are read again.
+  const [applied, setApplied] = useState(0);
   const [simResult, setSimResult] = useState<SimulateBatchResponse | null>(null);
   const [simOpen, setSimOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -138,6 +143,7 @@ export default function Settings() {
   const onApply = async () => {
     if (!simResult) return;
     setBusy(true);
+    setApplying(true);
     setApplyErrors({});
     try {
       // Re-derive {KEY: proposed} from the simulated sub_actions (per-key
@@ -145,10 +151,12 @@ export default function Settings() {
       const changes = Object.fromEntries(simResult.sub_actions.map((sa) => [sa.key, sa.after[sa.key]]));
       const result = await apply(simResult.simulation_id, changes);
       toast.success(`${result.results.length} ajuste${result.results.length === 1 ? "" : "s"} aplicado${result.results.length === 1 ? "" : "s"}`);
-      setPending({});
       setSimOpen(false);
       setSimResult(null);
-      await settings.refresh();
+      await commitApplied({
+        applied: changes, refresh: settings.refresh, setPending,
+        onApplied: () => setApplied((n) => n + 1),
+      });
     } catch (e) {
       const err = e as HemApiError;
       if (err instanceof HemApiError && (err.status === 409 || err.status === 410) &&
@@ -166,12 +174,15 @@ export default function Settings() {
         // 409 BatchPartialFailure: per-key failures go under their fields; earlier keys were rolled back.
         const info = parseApiError(err.body, err.message);
         setApplyErrors(info.byKey);
-        if (Object.keys(info.byKey).length > 0) setSimOpen(false);
+        // always leave the simulate state, or the batch bar stays up with
+        // nothing to act on
+        setSimOpen(false);
         setSimResult(null);
         toast.error("Falha ao aplicar", info.message);
       }
     } finally {
       setBusy(false);
+      setApplying(false);
     }
   };
 
@@ -246,6 +257,8 @@ export default function Settings() {
         <Link href="/" class="settings-mode-link set-link">mudar na Casa</Link>
       </section>
 
+      {/* display: contents, so the fieldset only carries the lock */}
+      <fieldset class="settings-lock" disabled={applying} aria-busy={applying}>
       {VISIBLE_GROUPS.map((g) => {
         const withCard = hasMorning && g.keys.some((k) => MORNING_KEYS.includes(k));
         const keys = withCard ? g.keys.filter((k) => !MORNING_KEYS.includes(k)) : g.keys;
@@ -263,6 +276,7 @@ export default function Settings() {
                 value={morning} dirty={morningDirty} onChange={onChange} onRevert={revertMorning}
                 errors={MORNING_KEYS.map((k) => applyErrors[k]).filter((e): e is string => !!e)}
                 normalTargetC={Number.isFinite(normalTarget) ? normalTarget : null}
+                revision={applied}
                 preset={presetVal} daikinMode={String(specByKey.get("DAIKIN_CONTROL_MODE")?.value ?? "")}
               />
             )}
@@ -302,6 +316,8 @@ export default function Settings() {
           ))}
         </div>
       </details>
+
+      </fieldset>
 
       <p class="settings-journal-link"><Link href="/report" class="set-link">Registro de ações →</Link></p>
 

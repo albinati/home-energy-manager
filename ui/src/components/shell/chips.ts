@@ -218,16 +218,15 @@ export function computeChips(data: StatusAlertsResponse | null, error: Error | n
   const debug = typeof location !== "undefined" && location.search.includes("debugAlerts=1");
   if (debug) return DEBUG_CHIPS;
   const chips: Chip[] = [];
-  const ok = !!data && !error;
-  if (data && !error) chips.push(...buildChips(data));
-  // The connection cue never depends on the alerts request: in a full outage
-  // both fail and the strip must not read as healthy (#967).
+  // A failed alerts request never reads as healthy: say so, and keep what the
+  // last good response reported.
+  if (error) chips.push({ key: "alerts-unavailable", tone: "warn", label: "Status indisponível", detail: error.message });
+  if (data) chips.push(...buildChips(data));
+  // Connection and per-source staleness come from the cockpit poll, not from the
+  // alerts request (#967).
   const cc = connectionChip();
   if (cc) chips.push(cc);
-  if (ok) {
-    // per-source staleness. Only one of the two usually fires.
-    const fc = freshnessChip();
-    if (fc) chips.push(fc);
-  }
+  const fc = freshnessChip();
+  if (fc) chips.push(fc);
   return chips;
 }

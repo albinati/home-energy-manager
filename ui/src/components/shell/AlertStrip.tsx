@@ -11,9 +11,8 @@ import "./alert-strip.css";
 // reads behind longer sub-caches), so the 60s client poll is cheap and can
 // never amplify into Fox/Daikin quota.
 //
-// Failure posture: any fetch error (404 on an older hem image, network blip,
-// auth misconfig) renders nothing. The strip is an enhancement — it must
-// never be the thing that breaks the page.
+// Failure posture: a fetch error shows "Status indisponível" next to the last
+// known chips. Silence would read as healthy. It never breaks the page.
 
 export function AlertStrip() {
   const alerts = usePoll(getStatusAlerts, 60_000);

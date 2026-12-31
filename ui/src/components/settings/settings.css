@@ -36,6 +36,8 @@
 }
 .settings-section { display: flex; flex-direction: column; gap: var(--space-3); }
 
+.settings-lock { display: contents; }
+
 /* Setting group */
 .setting-group-fields { display: flex; flex-direction: column; }
 
@@ -371,7 +373,7 @@
   font-variant-numeric: tabular-nums;
   transition: transform var(--dur-med) var(--ease-entrance);
 }
-.mw-seg--warm .mw-fill { background: var(--thermal); color: #1c1103; }
+.mw-seg--warm .mw-fill { background: var(--thermal); color: var(--on-thermal); }
 .mw-seg--low .mw-fill { background: var(--bg-card-3); color: var(--text-dim); }
 .mw-lane, .mw-ticks { position: relative; }
 .mw-lane { height: 6px; }

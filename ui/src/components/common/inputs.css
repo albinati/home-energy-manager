@@ -136,7 +136,10 @@
   box-shadow: var(--shadow);
   transition: transform var(--dur-med) var(--ease-lock);
 }
-:root.theme-light .toggle-thumb { background: var(--bg-card); }
+:root.theme-light .toggle-thumb { background: var(--text-mute); }
+:root.theme-light .toggle { border-color: var(--text-mute); }
+:root.theme-light .toggle--on { border-color: var(--accent-fill); }
+:root.theme-light .toggle--on .toggle-thumb { background: var(--bg-card); }
 :root.theme-light .slider-input-range::-webkit-slider-thumb { background: var(--bg-card); }
 :root.theme-light .slider-input-range::-moz-range-thumb { background: var(--bg-card); }
 .toggle--on { background: var(--accent-fill); border-color: var(--accent-fill); }

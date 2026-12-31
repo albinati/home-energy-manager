@@ -41,6 +41,8 @@
    * theme's fills, so it takes a dark ink there (7.6:1 / 8.6:1). */
   --on-ok: #04120c;
   --on-warn: #1c1103;
+  /* text on a --thermal fill (both themes) */
+  --on-thermal: #1c1103;
 
   /* tariff bands */
   --neg-price: #2563eb;
@@ -181,6 +183,7 @@
 
   --on-ok: #ffffff;
   --on-warn: #ffffff;
+  --on-thermal: #1c1103;
   --neg-price: #2563eb;
   --cheap: #059669;
   --standard: #94a3b8;

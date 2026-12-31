@@ -1,4 +1,4 @@
-import { POLL_TIMEOUT_MS } from "./conn.ts";
+import { FIRST_TIMEOUT_MS, POLL_TIMEOUT_MS } from "./conn.ts";
 import { postJson, getJson, hemFetch } from "./api.ts";
 import type { RecommendationsResponse } from "./recTypes";
 import type {
@@ -26,8 +26,18 @@ import type {
 /* ----- Real-time / cockpit ----- */
 
 // The timeout turns a hung request into a failed poll, so the motion pauses.
-export const getCockpitNow = () =>
-  getJson<CockpitNow>("/cockpit/now", { signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
+export const getCockpitNow = (timeoutMs: number = POLL_TIMEOUT_MS) =>
+  getJson<CockpitNow>("/cockpit/now", { signal: AbortSignal.timeout(timeoutMs) }).catch((e: unknown) => {
+    const name = (e as { name?: string } | null)?.name;
+    if (name === "TimeoutError" || name === "AbortError") throw new Error("o servidor demorou demais para responder");
+    throw e;
+  });
+
+/** One per Home mount: patient until this page has data, then quick to notice. */
+export function cockpitPoller(): () => Promise<CockpitNow> {
+  let loaded = false;
+  return () => getCockpitNow(loaded ? POLL_TIMEOUT_MS : FIRST_TIMEOUT_MS).then((d) => { loaded = true; return d; });
+}
 export const getDaikinQuota = () => getJson<ApiQuotaResponse>("/daikin/quota");
 export const getFoxQuota = () => getJson<ApiQuotaResponse>("/foxess/quota");
 

@@ -1,6 +1,6 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import { usePoll } from "../lib/poll";
-import { getCockpitNow, getPlanFronts, getStatusAlerts, getDhwBoost } from "../lib/endpoints";
+import { cockpitPoller, getPlanFronts, getStatusAlerts, getDhwBoost } from "../lib/endpoints";
 import { Spinner } from "../components/common/Spinner";
 import { computeChips, type Chip } from "../components/shell/chips.ts";
 import { pollPaused } from "../lib/conn";
@@ -31,9 +31,10 @@ const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).get("mo
 // /scheduler/timeline (120 s) and /plan/fronts?date=tomorrow; /whoami is fetched by the app
 // shell. No chart library is imported on this route.
 export default function Landing() {
+  const pollCockpit = useMemo(cockpitPoller, []);
   const now = usePoll(async () => {
     if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/cockpit")).MOCK_COCKPIT;
-    return getCockpitNow();
+    return pollCockpit();
   }, 10_000);
   const fronts = usePoll(async () => {
     if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/planFronts")).MOCK_PLAN_FRONTS;
@@ -71,12 +72,8 @@ export default function Landing() {
   const pausedMs = now.lastFetchAt != null && pollPaused(now.failCount, now.lastFetchAt, Date.now())
     ? Date.now() - now.lastFetchAt : null;
   const holiday = holidayFlags(data);
-  // An unreachable /status/alerts must not read as "Tudo normal".
-  // computeChips still adds the connection chip when the alerts request failed (#967).
-  const chips: Chip[] = alerts.error && !alerts.data
-    ? [{ key: "alerts-unavailable", tone: "warn", label: "Status indisponível", detail: alerts.error.message },
-       ...computeChips(null, alerts.error)]
-    : computeChips(alerts.data, alerts.error);
+  // A failing /status/alerts keeps the last known chips and says so (never "all fine").
+  const chips: Chip[] = computeChips(alerts.data, alerts.error);
   const sha = buildSha();
   const planRunAt = f?.battery && !f.battery.error ? f.battery.plan_run_at : null;
 
