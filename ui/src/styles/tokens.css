@@ -37,6 +37,12 @@
    * button, count badge) — white in BOTH themes; var(--text) would flip dark
    * on the light theme and vanish against the blue fill. */
   --text-on-accent: #fff;
+  /* text on an --ok / --warn FILL: white is only 2.5:1 / 2.1:1 on the dark
+   * theme's fills, so it takes a dark ink there (7.6:1 / 8.6:1). */
+  --on-ok: #04120c;
+  --on-warn: #1c1103;
+  /* text on a --thermal fill (both themes) */
+  --on-thermal: #1c1103;
 
   /* tariff bands */
   --neg-price: #2563eb;
@@ -175,6 +181,9 @@
   --warn: #92400e;
   --bad: #991b1b;
 
+  --on-ok: #ffffff;
+  --on-warn: #ffffff;
+  --on-thermal: #1c1103;
   --neg-price: #2563eb;
   --cheap: #059669;
   --standard: #94a3b8;
@@ -216,5 +225,9 @@
     --text: #18181b;
     --text-dim: #3f3f46;
     --text-mute: #52525b;
+    --on-ok: #ffffff;
+    --on-warn: #ffffff;
+    --ok: #047857;
+    --warn: #92400e;
   }
 }

@@ -28,7 +28,7 @@ test("gauge position is clamped and unknown stays unknown", () => {
 });
 
 test("comfort meter: band from floor/ceiling, open top without ceiling, hidden without floor", () => {
-  assert.deepEqual(comfortMeter(20.5, 20, 21), { bandStart: 40, bandEnd: 60, pos: 50 });
+  assert.deepEqual(comfortMeter(20.5, 20, 21), { bandStart: 40, bandEnd: 60, tolStart: 40, tolEnd: 60, pos: 50 });
   assert.equal(comfortMeter(21, 20, null).bandEnd, 100);
   assert.equal(comfortMeter(12, 20, 23).pos, 0);
   assert.equal(comfortMeter(30, 20, 23).pos, 100);
@@ -71,9 +71,15 @@ test("flow playbackRate is the inverse of the clamped duration", () => {
 test("comfort meter band includes what the comfort word forgives", () => {
   for (const t of [19.7, 21.3]) {
     const m = comfortMeter(t, 20, 21, 0.3);
-    assert.ok(m.pos >= m.bandStart - 1e-9 && m.pos <= m.bandEnd + 1e-9, `${t}`);
+    assert.ok(m.pos >= m.tolStart - 1e-9 && m.pos <= m.tolEnd + 1e-9, `${t}`);
   }
-  assert.ok(comfortMeter(19.6, 20, 21, 0.3).pos < comfortMeter(19.6, 20, 21, 0.3).bandStart);
+  assert.ok(comfortMeter(19.6, 20, 21, 0.3).pos < comfortMeter(19.6, 20, 21, 0.3).tolStart);
+  // the solid band is exactly the plan's floor and ceiling; the tolerance is outside it
+  const m = comfortMeter(20.5, 20, 21, 0.3);
+  const exact = comfortMeter(20.5, 20, 21);
+  assert.equal(m.bandStart, exact.bandStart);
+  assert.equal(m.bandEnd, exact.bandEnd);
+  assert.ok(m.tolStart < m.bandStart && m.tolEnd > m.bandEnd);
 });
 
 test("duration token parsing", () => {

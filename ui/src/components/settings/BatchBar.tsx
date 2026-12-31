@@ -9,6 +9,8 @@ interface BatchBarProps {
   stage: BatchStage;
   onSimulate: () => void;
   onDiscardAll: () => void;
+  /** Why the pending edit cannot be simulated yet (client-side validation). */
+  blocked?: string;
 }
 
 // Sticky bottom bar that walks the user through the 3-step flow:
@@ -16,7 +18,7 @@ interface BatchBarProps {
 //   2. Simulate      (modal open; reviewing diff + warnings + sim id)
 //   3. Apply         (committing with X-Simulation-Id; on success, clears)
 // The current stage is highlighted; future stages are dim; past stages tick.
-export function BatchBar({ pendingCount, busy, stage, onSimulate, onDiscardAll }: BatchBarProps) {
+export function BatchBar({ pendingCount, busy, stage, onSimulate, onDiscardAll, blocked }: BatchBarProps) {
   const visible = pendingCount > 0 || stage !== "edit";
   return (
     <div class={`batch-bar${visible ? " is-visible" : ""}`} role="region" aria-label="Alterações pendentes">
@@ -29,11 +31,12 @@ export function BatchBar({ pendingCount, busy, stage, onSimulate, onDiscardAll }
           <span class="batch-stages-arrow"><Icon name="chevron" size={12} /></span>
           <Stage n={3} label="Aplicar" sub="gravar os ajustes" active={stage === "apply"} done={false} />
         </div>
+        {blocked && <p class="batch-blocked" role="alert">{blocked}</p>}
         <div class="batch-bar-actions">
           <button type="button" class="btn btn--ghost" onClick={onDiscardAll} disabled={busy || pendingCount === 0}>
             Descartar tudo
           </button>
-          <button type="button" class="btn btn--primary" onClick={onSimulate} disabled={busy || pendingCount === 0}>
+          <button type="button" class="btn btn--primary" onClick={onSimulate} disabled={busy || pendingCount === 0 || !!blocked}>
             {busy ? "Aguarde…" : "Simular"}
           </button>
         </div>

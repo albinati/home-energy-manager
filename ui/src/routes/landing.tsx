@@ -1,8 +1,9 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import { usePoll } from "../lib/poll";
-import { getCockpitNow, getPlanFronts, getStatusAlerts, getDhwBoost } from "../lib/endpoints";
+import { cockpitPoller, getPlanFronts, getStatusAlerts, getDhwBoost } from "../lib/endpoints";
 import { Spinner } from "../components/common/Spinner";
-import { computeChips, type Chip } from "../components/shell/AlertStrip";
+import { computeChips, type Chip } from "../components/shell/chips.ts";
+import { pollPaused } from "../lib/conn";
 import { StatusLine } from "../components/home/simple/StatusLine";
 import { AgoraFlow } from "../components/home/v3/AgoraFlow";
 import { DayCard } from "../components/home/v3/DayCard";
@@ -30,9 +31,10 @@ const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).get("mo
 // /scheduler/timeline (120 s) and /plan/fronts?date=tomorrow; /whoami is fetched by the app
 // shell. No chart library is imported on this route.
 export default function Landing() {
+  const pollCockpit = useMemo(cockpitPoller, []);
   const now = usePoll(async () => {
     if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/cockpit")).MOCK_COCKPIT;
-    return getCockpitNow();
+    return pollCockpit();
   }, 10_000);
   const fronts = usePoll(async () => {
     if (import.meta.env.DEV && MOCK) return (await import("../lib/mock/planFronts")).MOCK_PLAN_FRONTS;
@@ -67,12 +69,11 @@ export default function Landing() {
   const f = fronts.data;
   const nowMs = Date.parse(data.now_utc);
   // Same threshold as the AlertStrip connection chip: nothing "live" keeps moving.
-  const pausedMs = now.failCount >= 2 && now.lastFetchAt != null ? Date.now() - now.lastFetchAt : null;
+  const pausedMs = now.lastFetchAt != null && pollPaused(now.failCount, now.lastFetchAt, Date.now())
+    ? Date.now() - now.lastFetchAt : null;
   const holiday = holidayFlags(data);
-  // An unreachable /status/alerts must not read as "Tudo normal".
-  const chips: Chip[] = alerts.error && !alerts.data
-    ? [{ key: "alerts-unavailable", tone: "warn", label: "Status indisponível", detail: alerts.error.message }]
-    : computeChips(alerts.data, alerts.error);
+  // A failing /status/alerts keeps the last known chips and says so (never "all fine").
+  const chips: Chip[] = computeChips(alerts.data, alerts.error);
   const sha = buildSha();
   const planRunAt = f?.battery && !f.battery.error ? f.battery.plan_run_at : null;
 

@@ -96,6 +96,7 @@ export function SliderInput({
             max={max}
             step={step}
             value={value}
+            style={{ "--fill": `${Math.max(0, Math.min(100, pctOf(value)))}%` }}
             onInput={handleRange}
             aria-label={ariaLabel}
           />
@@ -173,6 +174,30 @@ export function Toggle({ value, onChange, ariaLabel }: ToggleProps) {
     >
       <span class="toggle-thumb" aria-hidden="true" />
     </button>
+  );
+}
+
+interface StepperProps {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (n: number) => void;
+  format: (n: number) => string;
+  label: string;
+}
+
+/** − value + with 44px targets on touch; clamps to [min, max]. */
+export function Stepper({ value, min, max, step = 1, onChange, format, label }: StepperProps) {
+  const to = (n: number) => onChange(Math.max(min, Math.min(max, n)));
+  return (
+    <div class="set-step" role="group" aria-label={label}>
+      <button type="button" class="set-step-btn" aria-label={`Diminuir: ${label}`} disabled={value <= min}
+              onClick={() => to(value - step)}>−</button>
+      <output class="set-step-val" aria-live="polite">{format(value)}</output>
+      <button type="button" class="set-step-btn" aria-label={`Aumentar: ${label}`} disabled={value >= max}
+              onClick={() => to(value + step)}>+</button>
+    </div>
   );
 }
 

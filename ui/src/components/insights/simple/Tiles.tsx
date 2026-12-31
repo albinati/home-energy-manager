@@ -5,6 +5,7 @@ import { Link } from "wouter-preact";
 import { role } from "../../../lib/auth";
 import type { RecHouse, RecWeekSummary } from "../../../lib/recTypes";
 import { Spinner } from "../../common/Spinner";
+import { Settle } from "../../motion/Settle";
 import type { DetailKey } from "./DetailCards";
 import {
   bandSegments, batteryCaption, billCaption, energyCaption, fmt, houseTiles, pct, sgbp, solarCaption,
@@ -35,14 +36,19 @@ function MoreBox({ which, label }: { which: DetailKey; label: string }) {
   );
 }
 
-function Tile({ title, value, unit, children, more, moreLabel }: {
+const whole = (v: number) => fmt(v, 0);
+
+function Tile({ title, value, num, unit, children, more, moreLabel }: {
   title: string; value: string; unit?: string; children?: ComponentChildren;
+  /** a measured quantity that may settle on change. Money never passes it. */
+  num?: number | null;
   more?: DetailKey; moreLabel?: string;
 }) {
   return (
     <section class="is-tile" aria-label={title}>
       <h3 class="is-eyebrow">{title}</h3>
-      <div class="is-big"><span class="is-num">{value}</span>{unit && <span class="is-unit">{unit}</span>}</div>
+      <div class="is-big">
+        {num != null ? <Settle class="is-num" value={num} format={whole} /> : <span class="is-num">{value}</span>}{unit && <span class="is-unit">{unit}</span>}</div>
       {children}
       {more && <MoreBox which={more} label={moreLabel ?? title} />}
     </section>
@@ -59,7 +65,7 @@ export function WeekTiles({ ws }: { ws: RecWeekSummary }) {
       <Tile title="Conta" value={ws.net_gbp != null ? sgbp(ws.net_gbp) : "—"} more="bill" moreLabel="Comparação de tarifas">
         <p class="is-cap">{billCaption(ws) || "Sem dados medidos nesta semana."}</p>
       </Tile>
-      <Tile title="Energia" value={e?.total_kwh != null ? fmt(e.total_kwh, 0) : "—"} unit="kWh" more="energy"
+      <Tile title="Energia" value="—" num={e?.total_kwh} unit="kWh" more="energy"
             moreLabel="Consumo por hora">
         {segs.length > 0 && (
           <>
@@ -76,7 +82,7 @@ export function WeekTiles({ ws }: { ws: RecWeekSummary }) {
         )}
         {e && <p class="is-cap">{energyCaption(e)}</p>}
       </Tile>
-      <Tile title="Sol" value={s?.kwh != null ? fmt(s.kwh, 0) : "—"} unit="kWh" more="solar" moreLabel="Geração">
+      <Tile title="Sol" value="—" num={s?.kwh} unit="kWh" more="solar" moreLabel="Geração">
         <p class="is-cap">{s ? solarCaption(s) : "Sem geração medida nesta semana."}</p>
       </Tile>
       <Tile title="Bateria" value={b?.arbitrage_gbp != null ? sgbp(b.arbitrage_gbp) : "—"} unit="arbitragem"

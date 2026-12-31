@@ -2,7 +2,7 @@
 .settings-page {
   max-width: 980px;
   margin: 0 auto;
-  padding: var(--space-5) var(--space-4) calc(var(--space-7) + 64px);
+  padding: var(--space-5) var(--space-4) calc(var(--space-7) * 4);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -27,42 +27,43 @@
   max-width: 60ch;
 }
 
-/* Mode switcher — the page's hero control, flat surface on depth */
+/* One card per group of rows (#964): same surface as the Home cards. The
+ * shadow, pointer highlight and entrance come from base.css. */
+.set-card {
+  background-color: var(--bg-card);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+.settings-section { display: flex; flex-direction: column; gap: var(--space-3); }
 
-
-/* Segmented control — one track, a single sliding accent thumb. The one
- * sanctioned full-accent surface on the settings page. */
+.settings-lock { display: contents; }
 
 /* Setting group */
-
-
-.setting-group-fields {
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-}
+.setting-group-fields { display: flex; flex-direction: column; }
 
 /* Setting field */
 .setting-field {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--hairline);
   align-items: center;
 }
 .setting-field:first-child { border-top: none; }
-/* Dirty row — a quiet 2px left accent-warn marker, not a full wash. */
-.setting-field.is-dirty {
-  position: relative;
-}
-.setting-field.is-dirty::before {
+/* Dirty row — a quiet warn marker on the left, not a full wash. */
+.setting-field { position: relative; }
+.setting-field::before {
   content: "";
   position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 2px;
+  left: 0; top: var(--space-3); bottom: var(--space-3);
+  width: 3px;
+  border-radius: var(--radius-pill);
   background: var(--warn);
+  transform: scaleY(0);
+  transition: transform var(--dur-med) var(--ease-entrance);
 }
+.setting-field.is-dirty::before { transform: scaleY(1); }
 .setting-field-info { min-width: 0; }
 .setting-field-label {
   display: flex;
@@ -108,7 +109,7 @@
 }
 @media (min-width: 760px) {
   .setting-field.has-slider {
-    grid-template-columns: 1fr minmax(280px, auto);
+    grid-template-columns: 1fr minmax(360px, auto);
   }
 }
 
@@ -139,7 +140,7 @@
   padding: 0 var(--space-1);
   border-radius: var(--radius);
   background: var(--warn);
-  color: var(--text-on-accent);
+  color: var(--on-warn);
   font-size: var(--font-2xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -189,12 +190,16 @@
   bottom: 0;
   z-index: 50;
   transform: translateY(140%);
-  transition: transform var(--dur-enter) var(--ease-entrance);
-  padding: var(--space-3) var(--space-4);
+  /* hidden (and out of the tab order) only once it has slid away */
+  visibility: hidden;
+  transition: transform var(--dur-enter) var(--ease-entrance), visibility 0s linear var(--dur-enter);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
   pointer-events: none;
 }
 .batch-bar.is-visible {
   transform: translateY(0);
+  visibility: visible;
+  transition: transform var(--dur-enter) var(--ease-entrance);
   pointer-events: auto;
 }
 .batch-bar-inner {
@@ -204,13 +209,18 @@
   grid-template-columns: 1fr auto;
   gap: var(--space-4);
   align-items: center;
-  background: var(--bg-card);
+  background: var(--bg-card-2);
   border-radius: var(--radius-lg);
   padding: var(--space-3) var(--space-4);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-card-lift);
 }
+.batch-blocked { grid-column: 1 / -1; font-size: var(--font-sm); color: var(--bad); }
 @media (max-width: 720px) {
-  .batch-bar-inner { grid-template-columns: 1fr; }
+  .batch-bar-inner { grid-template-columns: 1fr; gap: var(--space-3); }
+  .batch-stages { justify-content: space-between; }
+  .batch-stage-sub { display: none; }
+  .batch-stage.is-active .batch-stage-sub { display: block; }
+  .batch-bar-actions > .btn { flex: 1; justify-content: center; min-height: 44px; }
 }
 .batch-bar-actions { display: flex; gap: var(--space-2); justify-content: flex-end; }
 
@@ -220,6 +230,7 @@
   align-items: center;
   gap: var(--space-2);
   overflow-x: auto;
+  padding: var(--space-0); /* the active step number scales up */
 }
 .batch-stages-arrow {
   display: inline-flex;
@@ -230,7 +241,7 @@
   align-items: center;
   gap: var(--space-2);
   opacity: 0.45;
-  transition: opacity var(--dur-fast);
+  transition: opacity var(--dur-med);
 }
 .batch-stage.is-active { opacity: 1; }
 .batch-stage.is-done { opacity: 0.85; }
@@ -246,16 +257,18 @@
   font-size: var(--font-xs);
   font-weight: 600;
   flex-shrink: 0;
+  transition: background var(--dur-med), border-color var(--dur-med), transform var(--dur-med) var(--ease-lock);
 }
 .batch-stage.is-active .batch-stage-num {
   background: var(--accent-fill);
   color: var(--text-on-accent);
   border-color: var(--accent-fill);
   box-shadow: var(--glow-accent);
+  transform: scale(1.08);
 }
 .batch-stage.is-done .batch-stage-num {
   background: var(--ok);
-  color: var(--text-on-accent);
+  color: var(--on-ok);
   border-color: var(--ok);
 }
 .batch-stage-text {
@@ -314,3 +327,73 @@
 
 /* #873: vacation return-time input under the mode segment */
 
+
+/* the track takes the whole control column */
+.setting-field-control .slider-input { flex: 1; }
+
+/* text-style button / link with a full hit box on touch (base.css) */
+.set-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent);
+  font-size: var(--font-sm);
+}
+
+/* ── Água quente de manhã (#964) ─────────────────────────────────────────── */
+.mw { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
+.mw-head { display: flex; align-items: center; gap: var(--space-3); }
+.mw-head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.mw-title { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-md); }
+.mw-title svg { color: var(--thermal); flex: none; }
+.mw-sub, .mw-label, .mw-muted { font-size: var(--font-sm); color: var(--text-dim); }
+.mw-target-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.mw-big { font-size: var(--font-2xl); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.mw-slider { display: flex; align-items: center; gap: var(--space-2); }
+.mw-slider input { flex: 1; min-width: 0; }
+.mw-hours { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); }
+.mw-hours .set-step-val { min-width: 3.5rem; }
+.mw-hour { display: flex; flex-direction: column; gap: var(--space-1); }
+.mw-copy { font-size: var(--font-sm); line-height: 1.55; }
+.mw-error { font-size: var(--font-sm); color: var(--bad); }
+.mw-note { font-size: var(--font-sm); color: var(--warn); }
+.mw-revert { align-self: flex-start; }
+
+.mw-strip { display: flex; flex-direction: column; gap: var(--space-1); }
+.mw-eyebrow {
+  font-size: var(--font-2xs); font-weight: 700; text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow); color: var(--text-dim); margin-bottom: var(--space-1);
+}
+.mw-plot { position: relative; height: 72px; border-bottom: 1px solid var(--border); }
+.mw-seg { position: absolute; top: 0; bottom: 0; overflow: hidden; padding: 0 1px; }
+.mw-fill {
+  height: 100%;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  font-size: var(--font-xs); font-weight: 600; text-align: center; line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  transition: transform var(--dur-med) var(--ease-entrance);
+}
+.mw-seg--warm .mw-fill { background: var(--thermal); color: var(--on-thermal); }
+.mw-seg--low .mw-fill { background: var(--bg-card-3); color: var(--text-dim); }
+.mw-lane, .mw-ticks { position: relative; }
+.mw-lane { height: 6px; }
+.mw-band { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--bg-card); border-radius: 3px; }
+.mw-band--cheap { background: var(--cheap); }
+.mw-band--day { background: var(--standard); }
+.mw-band--peak { background: var(--peak); }
+.mw-ticks { height: 1.2rem; font-size: var(--font-2xs); color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.mw-ticks span { position: absolute; transform: translateX(-50%); }
+.mw-ticks span.is-first { transform: none; }
+.mw-ticks span.is-last { transform: translateX(-100%); }
+.mw-legend { font-size: var(--font-xs); color: var(--text-mute); line-height: 1.5; }
+
+/* ── Animações (device-local) ────────────────────────────────────────────── */
+.motion-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
+.motion-title { font-size: var(--font-md); margin-bottom: var(--space-1); }
+.motion-hint { font-size: var(--font-sm); color: var(--text-dim); }
+.motion-seg { display: inline-flex; background: var(--bg-card-2); border-radius: var(--radius); padding: var(--space-0); gap: var(--space-0); }
+.motion-seg button {
+  min-height: 2.25rem; padding: 0 var(--space-4); border-radius: var(--radius-sm);
+  font-size: var(--font-sm); font-weight: 500; color: var(--text-dim); transition: color var(--dur-med);
+}
+.motion-seg button[aria-pressed="true"] { background: var(--bg-card-3); color: var(--text); }
