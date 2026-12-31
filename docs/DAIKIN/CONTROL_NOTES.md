@@ -215,6 +215,17 @@ stand-off or a negative-price boost (plus its pre-cool lead). The two rows that 
 are filed under that day's `plan_date`, and the dispatch re-syncs already-fired rows when the
 setting changes; a change takes effect at the next re-plan.
 
+- **Trailing setback invariant:** once a cycle's morning row has been commanded (active, completed
+  or failed), every dispatch keeps a setback row after its end until the next warm-up, even if the
+  window was shortened, moved or switched off in between.
+- **Late evening:** when the plan is already dated tomorrow (first slot after local midnight), the
+  dispatch also re-writes today's cycle so the morning rows are not lost until the next push.
+- **Validation:** start 0-11, end 1-12, start < end (rejected by the settings API, batch included;
+  the batch orders the two writes so the whole window can move in one go).
+- **Cold-tank alert:** quiet only while a morning row is actually heating (not failed or overridden),
+  and never in the check's last hour (`MORNING_TANK_COLD_CHECK_END_HOUR_UTC` - 1).
+- **Limitation:** `lp_replay` applies today's morning setting to historical days.
+
 ### Tank model — the ambient is the HOUSE (#819, 2026-10-07)
 
 Owner: "agora demora mais pra esquentar e é mais rápido pra esfriar". Measured

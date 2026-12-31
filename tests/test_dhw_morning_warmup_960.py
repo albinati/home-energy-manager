@@ -134,6 +134,8 @@ def test_off_rows_and_forecast_are_unchanged(monkeypatch):
 
 @pytest.mark.parametrize("start,end", [(7, 4), (5, 5), (4, 13), (14, 16)])
 def test_misconfigured_window_keeps_single_setback(monkeypatch, start, end):
+    """Defence for values that did not come through the settings API (env); the
+    API rejects them (see the cross-field tests below)."""
     _set(
         monkeypatch,
         DHW_MORNING_WARMUP_START_HOUR_LOCAL=start,
@@ -200,7 +202,9 @@ def _replan(now: datetime):
         minutes=30 if now.minute < 30 else 60
     )
     plan.slot_starts_utc = [start + timedelta(minutes=30 * i) for i in range(48)]
-    lp_dispatch.write_daikin_from_lp_plan(now.date().isoformat(), plan, forecast=[])
+    # As the real solver: the plan is dated by its first slot (tomorrow, late in the evening).
+    plan_date = plan.slot_starts_utc[0].astimezone(TZ).date().isoformat()
+    lp_dispatch.write_daikin_from_lp_plan(plan_date, plan, forecast=[])
 
 
 def _rows(plan_date: date | None = None):
@@ -423,18 +427,214 @@ def test_settings_api_rejects_out_of_range_targets(value):
 # --- readers that would otherwise ignore the warmup ----------------------------
 
 
-def test_cold_tank_alert_waits_for_the_morning_warmup(monkeypatch):
-    """At 05:00 the 04-07 warmup is still heating; no page until its last hour."""
+def _alert_hours(monkeypatch, *, end: int, row_status: str | None, overridden=False):
+    """UTC hours at which the cold-tank page fires, walking the check's window."""
     monkeypatch.setattr(config, "MORNING_TANK_COLD_CHECK_ENABLED", True)
-    _set(monkeypatch, DHW_MORNING_RESERVE_C=40, DHW_MORNING_RESERVE_START_HOUR=7,
-         DHW_MORNING_RESERVE_END_HOUR=9)
-    sent = []
-    monkeypatch.setattr("src.notifier.notify_morning_tank_cold", lambda **kw: sent.append(kw))
-    dev = _device(tank=33.0, target=47.0)
-    state_machine._check_morning_tank_cold([], dev, _at(D1, 5, 10), trigger="test")
-    assert sent == []
-    state_machine._check_morning_tank_cold([], dev, _at(D1, 6, 10), trigger="test")
-    assert len(sent) == 1
+    _set(monkeypatch, DHW_MORNING_RESERVE_C=40, DHW_MORNING_RESERVE_START_HOUR=8,
+         DHW_MORNING_RESERVE_END_HOUR=10, DHW_MORNING_WARMUP_END_HOUR_LOCAL=end)
+    actions = []
+    if row_status:
+        actions = [{
+            "action_type": MORNING, "start_time": _z(_at(D1, 4)),
+            "end_time": _z(_at(D1, end)), "status": row_status,
+            "overridden_by_user_at": "2027-01-13T04:30:00Z" if overridden else None,
+        }]
+    fired = []
+    for hour in (5, 6):
+        sent = []
+        monkeypatch.setattr("src.notifier.notify_morning_tank_cold",
+                            lambda **kw: sent.append(kw))
+        monkeypatch.setattr(state_machine.db, "is_warning_acknowledged", lambda key: False)
+        state_machine._check_morning_tank_cold(
+            actions, _device(30.0, 47.0), _at(D1, hour, 10), trigger="test",
+        )
+        if sent:
+            fired.append(hour)
+    return fired
+
+
+@pytest.mark.parametrize("end", [7, 8, 9])
+def test_cold_alert_is_quiet_while_heating_but_never_in_its_last_hour(monkeypatch, end):
+    assert _alert_hours(monkeypatch, end=end, row_status="active") == [6]
+
+
+@pytest.mark.parametrize("status,overridden", [(None, False), ("failed", False), ("completed", True)])
+def test_cold_alert_runs_when_no_row_is_heating(monkeypatch, status, overridden):
+    assert _alert_hours(monkeypatch, end=7, row_status=status, overridden=overridden) == [5, 6]
+
+
+# --- the trailing setback survives any change (review of PR #961) ---------------
+
+
+def _start_morning():
+    """Cycle D planned, afternoon fired, morning warm-up commanded at 04:00."""
+    state_machine._FIRST_APPLIED_SESSION.clear()
+    _replan(_at(D, 12))
+    _fire(_at(D, 17))
+    _replan(_at(D1, 0, 30))
+    _fire(_at(D1, 4, 5))
+
+
+def _assert_writes_37(monkeypatch, at):
+    state_machine._FIRST_APPLIED_SESSION.clear()
+    assert _temps(_reconcile(monkeypatch, _device(46.0, 47.0), at)) == [37]
+    params, source, _ = state_machine._scheduled_tank_state(at)
+    assert (source, params["tank_temp"]) == ("schedule", 37.0)
+
+
+@pytest.mark.parametrize("changed_at", [(5, 10), (6, 5)])
+def test_end_moved_earlier_mid_window_still_writes_37(monkeypatch, changed_at):
+    _start_morning()
+    _set(monkeypatch, DHW_MORNING_WARMUP_END_HOUR_LOCAL=6)
+    _replan(_at(D1, *changed_at))
+    _replan(_at(D1, 6, 10))
+    _assert_writes_37(monkeypatch, _at(D1, 6, 12))
+    _replan(_at(D1, 7, 40))
+    _replan(_at(D1, 8, 10))
+    tails = [r for r in _rows(D1) if r["params"].get("morning_split") == "tail"]
+    assert [(r["start_time"], r["end_time"]) for r in tails] == [
+        (_z(_at(D1, 6)), _z(_at(D1, 13)))
+    ]
+
+
+def test_window_moved_later_mid_window_writes_37_then_47_then_37(monkeypatch):
+    _start_morning()
+    _set(monkeypatch, DHW_MORNING_WARMUP_START_HOUR_LOCAL=8,
+         DHW_MORNING_WARMUP_END_HOUR_LOCAL=10)
+    _replan(_at(D1, 5, 10))
+    _assert_writes_37(monkeypatch, _at(D1, 5, 12))
+    _replan(_at(D1, 5, 40))
+    state_machine._FIRST_APPLIED_SESSION.clear()
+    assert _temps(_reconcile(monkeypatch, _device(40.0, 37.0), _at(D1, 8, 2))) == [47]
+    _assert_writes_37(monkeypatch, _at(D1, 10, 2))
+
+
+def test_window_moved_entirely_into_the_past_writes_37(monkeypatch):
+    _start_morning()
+    _set(monkeypatch, DHW_MORNING_WARMUP_START_HOUR_LOCAL=2,
+         DHW_MORNING_WARMUP_END_HOUR_LOCAL=3)
+    _replan(_at(D1, 5, 10))
+    _assert_writes_37(monkeypatch, _at(D1, 5, 12))
+
+
+def test_replan_straddling_the_window_end_keeps_the_setback(monkeypatch):
+    """Starts 06:59, the clear finishes at 07:00: the row must not be lost."""
+    _start_morning()
+    real_clear = _db.clear_actions_in_range
+
+    def clear_then_tick(*a, **kw):
+        real_clear(*a, **kw)
+        _Clock.current = _at(D1, 7)
+
+    monkeypatch.setattr(_db, "clear_actions_in_range", clear_then_tick)
+    _replan(_at(D1, 6, 59))
+    monkeypatch.setattr(_db, "clear_actions_in_range", real_clear)
+    _assert_writes_37(monkeypatch, _at(D1, 7, 2))
+
+
+@pytest.mark.parametrize("hour,minute", [(23, 5), (23, 35)])
+def test_late_evening_replan_keeps_the_morning_rows(hour, minute):
+    _replan(_at(D, 12))
+    _fire(_at(D, 17))
+    _replan(_at(D, hour, minute))
+    _replan(_at(D, hour, minute + 10))
+    assert [(r["action_type"], r["start_time"], r["date"]) for r in _rows(D1)
+            if r["start_time"] < _z(_at(D1, 13))] == [
+        (MORNING, _z(_at(D1, 4)), D1.isoformat()),
+        ("tank_setback", _z(_at(D1, 7)), D1.isoformat()),
+    ]
+
+
+# --- Insights sentence, settings validation, bias, legionella -------------------
+
+
+@pytest.mark.parametrize("target,expected", [
+    (0, "Água a 47 °C das 13:00 às 16:00; depois cai para 37"),
+    (47, "Água a 47 °C das 13:00 às 16:00; depois cai para 37; "
+         "de manhã aquece a 47 °C das 04:00 às 07:00"),
+])
+def test_insights_shower_sentence(monkeypatch, target, expected):
+    from src.analytics import recommendations
+
+    monkeypatch.setattr(recommendations, "datetime", _Clock)
+    _set(monkeypatch, DHW_MORNING_WARMUP_TARGET_C=target)
+    assert recommendations.showers_item(D, TZ)["headline"] == expected
+
+
+_START_K = "DHW_MORNING_WARMUP_START_HOUR_LOCAL"
+_END_K = "DHW_MORNING_WARMUP_END_HOUR_LOCAL"
+
+
+def _clear_window_overrides(monkeypatch):
+    for k in (_START_K, _END_K):
+        monkeypatch.delitem(config._overrides, k)
+
+
+@pytest.mark.parametrize("key,value", [(_START_K, 7), (_START_K, 9), (_END_K, 4), (_END_K, 2),
+                                       (_START_K, 12), (_END_K, 13)])
+def test_single_key_rejects_an_inverted_or_late_window(monkeypatch, key, value):
+    from src import runtime_settings as rts
+
+    _clear_window_overrides(monkeypatch)
+    with pytest.raises(rts.SettingValidationError):
+        rts.set_setting(key, value)
+
+
+def _apply_batch(monkeypatch, changes):
+    import asyncio
+
+    from src.api import main
+
+    monkeypatch.setattr(main, "_enforce_simulation_id", lambda *a: None)
+    return asyncio.run(main.settings_batch_apply({"changes": changes}, "x"))
+
+
+@pytest.mark.parametrize("order", [(_START_K, _END_K), (_END_K, _START_K)])
+@pytest.mark.parametrize("first,second", [((4, 7), (8, 10)), ((8, 10), (2, 3))])
+def test_batch_moves_the_whole_window_either_way(monkeypatch, order, first, second):
+    _clear_window_overrides(monkeypatch)
+    for window in (first, second):
+        values = dict(zip((_START_K, _END_K), window))
+        assert _apply_batch(monkeypatch, {k: values[k] for k in order})["ok"]
+        assert (config.DHW_MORNING_WARMUP_START_HOUR_LOCAL,
+                config.DHW_MORNING_WARMUP_END_HOUR_LOCAL) == window
+
+
+@pytest.mark.parametrize("changes", [{_START_K: 9, _END_K: 8}, {_START_K: 8}, {_END_K: 3}])
+def test_batch_rejects_an_inverted_window_on_the_field(monkeypatch, changes):
+    from fastapi import HTTPException
+
+    _clear_window_overrides(monkeypatch)
+    with pytest.raises(HTTPException) as err:
+        _apply_batch(monkeypatch, changes)
+    failed = [r for r in err.value.detail["results"] if not r["ok"]]
+    assert failed[0]["key"] in changes and "must be" in failed[0]["error"]
+    assert (config.DHW_MORNING_WARMUP_START_HOUR_LOCAL,
+            config.DHW_MORNING_WARMUP_END_HOUR_LOCAL) == (4, 7)
+
+
+@pytest.mark.parametrize("start,end", [(7, 4), (14, 16)])
+def test_invalid_window_does_not_cap_the_bias(monkeypatch, start, end):
+    monkeypatch.setattr(config, "DHW_BUCKET_BIAS_ENABLED", True, raising=False)
+    monkeypatch.setattr(_db, "get_dhw_bucket_bias", lambda **kw: {2: 3.0, 3: 3.0, 7: 3.0})
+    _off(monkeypatch)
+    off = dhw_bias.factors_in_force("normal")
+    _set(monkeypatch, DHW_MORNING_WARMUP_TARGET_C=47,
+         DHW_MORNING_WARMUP_START_HOUR_LOCAL=start, DHW_MORNING_WARMUP_END_HOUR_LOCAL=end)
+    assert dhw_bias.factors_in_force("normal") == pytest.approx(off)
+
+
+def test_legionella_day_shows_the_next_warmup_with_its_setback(monkeypatch):
+    monkeypatch.setattr(
+        dhw_policy, "_legionella_standoff_window_utc",
+        lambda d: (_at(D, 12), _at(D, 15, 30)) if d == D else None,
+    )
+    rows = dhw_policy.dhw_schedule_rows_for_day(D, tz=TZ, allow_past=True)
+    assert [(r["action_type"], r["start_utc"][:16]) for r in rows] == [
+        ("legionella_cycle", "2027-01-12T12:00"),
+        (MORNING, "2027-01-13T04:00"),
+        ("tank_setback", "2027-01-13T07:00"),
+    ]
 
 
 def test_morning_shower_prediction_sees_the_warmup(monkeypatch):

@@ -93,3 +93,13 @@ test("parseApiError: plain strings, vacation 422, per-key 409", () => {
   assert.equal(parseApiError("not json", "fb").message, "not json");
   assert.equal(parseApiError("", "fb").message, "fb");
 });
+
+test("parseApiError: morning warm-up window and target messages land on the field in pt-BR", () => {
+  const info = parseApiError(JSON.stringify({ detail: { error: "BatchPartialFailure", results: [
+    { key: "DHW_MORNING_WARMUP_END_HOUR_LOCAL", ok: false,
+      error: "DHW_MORNING_WARMUP_END_HOUR_LOCAL (3) must be after DHW_MORNING_WARMUP_START_HOUR_LOCAL (4)" },
+    { key: "DHW_MORNING_WARMUP_TARGET_C", ok: false,
+      error: "DHW_MORNING_WARMUP_TARGET_C: 39 must be 0 (off) or between 40 and 50" } ] } }), "x");
+  assert.equal(info.byKey.DHW_MORNING_WARMUP_END_HOUR_LOCAL, "O início precisa ser antes do fim.");
+  assert.equal(info.byKey.DHW_MORNING_WARMUP_TARGET_C, "Use 0 (desligado) ou de 40 a 50 °C.");
+});

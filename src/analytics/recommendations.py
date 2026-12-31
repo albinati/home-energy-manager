@@ -565,7 +565,12 @@ def showers_item(end: date, tz: ZoneInfo) -> dict[str, Any] | None:
     if not warm or not setb:
         return None
     w0 = min(warm, key=lambda r: str(r["start_utc"]))
-    s0 = max(setb, key=lambda r: str(r["start_utc"]))
+    # #960 — a morning warmup splits the setback: the one that ends the
+    # afternoon warm-up is the first after it, not the latest of the cycle.
+    after = [r for r in setb if str(r["start_utc"]) > str(w0["start_utc"])]
+    if not after:
+        return None
+    s0 = min(after, key=lambda r: str(r["start_utc"]))
     target = float(w0["tank_temp_c"])
     setback = float(s0["tank_temp_c"])
     try:
@@ -582,6 +587,13 @@ def showers_item(end: date, tz: ZoneInfo) -> dict[str, Any] | None:
                 break
     head = (f"Água a {int(round(target))} °C das {loc(w0['start_utc'])} às {loc(s0['start_utc'])}; "
             f"depois cai para {int(round(setback))}")
+    morning = next(
+        (r for r in rows if r.get("action_type") == "tank_morning_warmup" and r.get("tank_temp_c")),
+        None,
+    )
+    if morning is not None:
+        head += (f"; de manhã aquece a {int(round(float(morning['tank_temp_c'])))} °C "
+                 f"das {loc(morning['start_utc'])} às {loc(morning['end_utc'])}")
     detail = ""
     if pred is not None and fits:
         detail = (f"Na hora dos banhos da noite a água estará a ~{int(round(pred))} °C: "

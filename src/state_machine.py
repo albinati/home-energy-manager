@@ -2424,6 +2424,20 @@ def _check_tank_target_divergence(
         logger.debug("tank-target divergence notify failed (non-fatal): %s", _exc)
 
 
+def _morning_warmup_running(actions: list[dict[str, Any]], now_utc: datetime) -> bool:
+    for act in actions:
+        if act.get("action_type") != dhw_policy.MORNING_WARMUP_ACTION:
+            continue
+        if act.get("status") == "failed" or act.get("overridden_by_user_at"):
+            continue
+        try:
+            if _parse_utc(act["start_time"]) <= now_utc < _parse_utc(act["end_time"]):
+                return True
+        except (ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
 def _check_morning_tank_cold(
     actions: list[dict[str, Any]],
     dev: Any,
@@ -2463,12 +2477,11 @@ def _check_morning_tank_cold(
     except Exception:  # noqa: BLE001
         tz = UTC
     now_local = now_utc.astimezone(tz)
-    # #960 — a tank still being heated by the morning warmup is not a cold
-    # tank yet; judge it only in the window's last hour.
-    if (config.OPTIMIZATION_PRESET or "normal").strip().lower() == "normal":
-        heating = dhw_policy.morning_window_utc(now_local.date())
-        if heating and heating[0] <= now_utc < heating[1] - timedelta(hours=1):
-            return
+    # #960 — a tank a morning-warmup row is heating right now is not a cold tank
+    # yet. Never quiet in the check's last hour, so a long window cannot mute it.
+    last_hour = int(config.MORNING_TANK_COLD_CHECK_END_HOUR_UTC) - 1
+    if now_utc.hour < last_hour and _morning_warmup_running(actions, now_utc):
+        return
     warning_key = f"morning_tank_cold_{now_local.date().isoformat()}"
     try:
         if db.is_warning_acknowledged(warning_key):

@@ -533,8 +533,6 @@ def _sync_morning_split(
     morning = next(
         (r for r in cycle_rows if r["action_type"] == MORNING_WARMUP_ACTION), None,
     )
-    if morning is not None and _ts(morning["end_time"]) <= now_utc:
-        return
     lead = next(
         (r for r in cycle_rows
          if r["action_type"] == "tank_setback" and r["params"].get(_SPLIT_KEY) != "tail"),
@@ -591,61 +589,118 @@ def _sync_morning_split(
                 int(row["id"]), end_time=_iso_z(now_utc), params=row.get("params") or {},
             )
 
+    def _tail_written() -> bool:
+        return any(
+            r.get("status") in ("active", "completed") and _ts(r["start_time"]) <= now_utc
+            for r in db_tails
+        )
+
     if morning is not None:
-        for row in db_leads:
-            # An overridden row keeps its window: the user owns it to its end.
-            if lead is not None and not row.get("overridden_by_user_at"):
-                _rebound(row, lead["end_time"], "lead")
+        if _ts(morning["end_time"]) > now_utc:
+            for row in db_leads:
+                # An overridden row keeps its window: the user owns it to its end.
+                if lead is not None and not row.get("overridden_by_user_at"):
+                    _rebound(row, lead["end_time"], "lead")
         for row in db_mornings:
             if row["start_time"] != morning["start_time"]:
                 if _ts(row["end_time"]) > now_utc:
                     _retire(row)
-            elif not row.get("overridden_by_user_at"):
+            elif not row.get("overridden_by_user_at") and not _tail_written():
                 _rebound(row, morning["end_time"], None)
+    else:
+        stale = [r for r in db_mornings if _ts(r["end_time"]) > now_utc]
+        marked = [r for r in db_leads if (r.get("params") or {}).get(_SPLIT_KEY) == "lead"]
+        if stale or marked:
+            for row in stale:
+                _retire(row)
+            for row in db_tails:
+                if _ts(row["start_time"]) > now_utc:
+                    db.delete_pending_action(int(row["id"]))
+            if not any(
+                _ts(r["start_time"]) <= now_utc < _ts(r["end_time"]) for r in db_tails
+            ):
+                for row in marked:
+                    if not row.get("overridden_by_user_at"):
+                        _rebound(row, _iso_z(next_warmup), None)
+
+    if mode == "normal":
+        _ensure_setback_after_morning(
+            anchor, morning, now_utc=now_utc, next_warmup=next_warmup,
+            agile_rates=agile_rates,
+        )
+
+
+def _ensure_setback_after_morning(
+    anchor: date,
+    morning: dict[str, Any] | None,
+    *,
+    now_utc: datetime,
+    next_warmup: datetime,
+    agile_rates: list[dict[str, Any]] | None,
+) -> None:
+    """Invariant: once this cycle's morning target reached the device, a setback
+    row writes 37 after it, whatever happened to the settings since. The LP
+    dispatch's wide clear deletes the pending one on every re-plan, and the
+    generator only brings it back while the CONFIGURED window end is ahead."""
+    tz = _tz_local()
+    next_day = anchor + timedelta(days=1)
+
+    def _ts(v: str) -> datetime:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+
+    commanded: list[dict[str, Any]] = []
+    tails: list[datetime] = []
+    for row in db.get_actions_for_plan_dates(
+        [anchor.isoformat(), next_day.isoformat()], device="daikin",
+    ):
+        try:
+            start = _ts(row["start_time"])
+            _ts(row["end_time"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if start.astimezone(tz).date() != next_day:
+            continue
+        if row.get("action_type") == MORNING_WARMUP_ACTION:
+            # "failed" too: a timed-out write may still have landed.
+            if row.get("status") in ("active", "completed", "failed") and start <= now_utc:
+                commanded.append(row)
+        elif (row.get("params") or {}).get(_SPLIT_KEY) == "tail":
+            tails.append(start)
+    if not commanded:
+        return
+    end = _ts(max(commanded, key=lambda r: _ts(r["start_time"]))["end_time"])
+    # A negative-price boost owns the tank until it ends.
+    for s, e in _detect_negative_windows(agile_rates, now_utc - timedelta(hours=24), next_warmup):
+        if s <= max(end, now_utc) < e:
+            end = e
+    if end >= next_warmup:
+        return
+    if any(end <= t <= max(end, now_utc) for t in tails):
         return
 
-    stale = [r for r in db_mornings if _ts(r["end_time"]) > now_utc]
-    marked = [r for r in db_leads if (r.get("params") or {}).get(_SPLIT_KEY) == "lead"]
-    if not stale and not marked:
-        return
-    # Did the device already receive the morning target? Then someone has to
-    # write the setback again; a row that never fired needs no undo.
-    commanded = any(
-        r.get("status") in ("active", "completed")
-        and not r.get("overridden_by_user_at")
-        and _ts(r["start_time"]) <= now_utc
-        for r in stale
+    until = next_warmup
+    if morning is not None:
+        m_start, m_end = _ts(morning["start_time"]), _ts(morning["end_time"])
+        if m_start <= end < m_end:
+            return  # the (moved) morning window still covers this moment
+        if end < m_start and now_utc < m_end:
+            until = m_start
+    row = _make_action(
+        action_type="tank_setback",
+        start_utc=end.replace(microsecond=0),
+        end_utc=until,
+        tank_temp_c=int(round(float(getattr(config, "DHW_TEMP_SETBACK_C", 37)))),
     )
-    for row in stale:
-        _retire(row)
-    for row in db_tails:
-        if _ts(row["start_time"]) > now_utc:
-            db.delete_pending_action(int(row["id"]))
-    if not any(_ts(r["start_time"]) <= now_utc < _ts(r["end_time"]) for r in db_tails):
-        for row in marked:
-            if not row.get("overridden_by_user_at"):
-                _rebound(row, _iso_z(next_warmup), None)
-    boosting = any(
-        s <= now_utc < e
-        for s, e in _detect_negative_windows(agile_rates, now_utc - timedelta(hours=24), next_warmup)
+    row["params"][_SPLIT_KEY] = "tail"
+    db.upsert_action(
+        device=row["device"],
+        action_type=row["action_type"],
+        start_time=row["start_time"],
+        end_time=row["end_time"],
+        params=row["params"],
+        plan_date=max(end, now_utc).astimezone(tz).date().isoformat(),
+        status="pending",
     )
-    if commanded and mode == "normal" and not boosting:
-        restore = _make_action(
-            action_type="tank_setback",
-            start_utc=now_utc.replace(microsecond=0),
-            end_utc=next_warmup,
-            tank_temp_c=int(round(float(getattr(config, "DHW_TEMP_SETBACK_C", 37)))),
-        )
-        restore["params"][_SPLIT_KEY] = "tail"
-        db.upsert_action(
-            device=restore["device"],
-            action_type=restore["action_type"],
-            start_time=restore["start_time"],
-            end_time=restore["end_time"],
-            params=restore["params"],
-            plan_date=now_utc.astimezone(tz).date().isoformat(),
-            status="pending",
-        )
 
 
 def read_warmup_hour(d: date) -> int:
@@ -2338,6 +2393,7 @@ def write_daily_tank_schedule(
     boosts_only_as_of: datetime | None = None,
     plan_date_override: str | None = None,
     now_utc: datetime | None = None,
+    file_by_start_date: bool = False,
 ) -> int:
     """Write a day's tank schedule into ``action_schedule``.
 
@@ -2406,7 +2462,11 @@ def write_daily_tank_schedule(
         # #960 — the reconciler only reads TODAY's plan_date, so the rows that
         # fire after midnight are filed under the local day they start on.
         row_plan_date = plan_date_str
-        if r["action_type"] == MORNING_WARMUP_ACTION or r["params"].get(_SPLIT_KEY) == "tail":
+        if (
+            file_by_start_date
+            or r["action_type"] == MORNING_WARMUP_ACTION
+            or r["params"].get(_SPLIT_KEY) == "tail"
+        ):
             row_plan_date = datetime.fromisoformat(
                 r["start_time"].replace("Z", "+00:00")
             ).astimezone(_tz_local()).date().isoformat()
@@ -2480,7 +2540,13 @@ def dhw_schedule_rows_for_day(day: date, *, tz: ZoneInfo | None = None,
         })
     try:
         for r in generate_daily_tank_schedule(day, agile_rates=agile, allow_past=allow_past):
-            if leg_window is not None and r.get("action_type") in ("tank_warmup", "tank_setback"):
+            # #960 — the setback after the NEXT day's morning warmup is not under
+            # this day's cycle: it stays, together with the warmup it follows.
+            if (
+                leg_window is not None
+                and r.get("action_type") in ("tank_warmup", "tank_setback")
+                and (r.get("params") or {}).get(_SPLIT_KEY) != "tail"
+            ):
                 continue
             params = r.get("params") or {}
             out.append({
